@@ -116,6 +116,35 @@ async function ddl() {
     }
   });
   console.log(`Schema objects checked/created: ${n}/${stmts.length}`);
+  await addMissingColumns();
+}
+
+/* Columns added to schema.js after a table already exists: CREATE TABLE IF NOT EXISTS won't add them, so
+   compare with user_tab_columns and ALTER TABLE ... ADD what is missing. Re-runnable; never drops anything. */
+async function addMissingColumns() {
+  const { parseCol } = require('../src/schema');
+  const { oraColType } = require('./gen-ddl');
+  const have = new Set((await db.read((c) => c.query('SELECT LOWER(table_name) AS t, LOWER(column_name) AS c FROM user_tab_columns')))
+    .map((r) => `${r.t}.${r.c}`));
+  let added = 0;
+  for (const [t, cols] of Object.entries(TABLES)) {
+    if (![...have].some((k) => k.startsWith(`${t}.`))) continue;          // table itself was just created
+    for (const [col, spec] of Object.entries(cols)) {
+      if (col.startsWith('_') || have.has(`${t}.${col}`)) continue;
+      const o = parseCol(spec);
+      if (o.type === 'id') continue;
+      if (o.nn && o.def === undefined) { console.log(`  SKIPPED ${t}.${col}: NOT NULL without a default cannot be added to existing rows.`); continue; }
+      let sql = `ALTER TABLE ${t} ADD (${col} ${oraColType(o)}`;
+      if (o.type === 'bool') sql += ` CHECK (${col} IN (0,1))`;
+      if (o.ck) sql += ` CHECK (${o.ck})`;
+      if (o.type.startsWith('fk:')) sql += ` REFERENCES ${o.type.slice(3)}(id)${o.del === 'cascade' ? ' ON DELETE CASCADE' : o.del === 'null' ? ' ON DELETE SET NULL' : ''}`;
+      sql += ')';
+      await db.read((c) => c.exec(sql));
+      console.log(`  Added column ${t}.${col}`);
+      added += 1;
+    }
+  }
+  console.log(added ? `New columns added: ${added}` : 'All columns present.');
 }
 
 /* ATP: create the application user once, using the ADMIN account (password is not stored). */

@@ -17,6 +17,7 @@ T.users = {
   designation: 's:150', department: 's:150', phone: 's:40', employee_code: 's:30', date_of_joining: 'day',
   reporting_manager_id: 'fk:users|del=null', is_active: 'bool|nn d=1', must_change_pw: 'bool|nn d=1',
   last_login: 'ts', created_by: 'int', created_at: 'ts|nn',
+  theme: 's:20',                 // personal colour theme; NULL = company default
 };
 T.clients = {
   id: 'id', code: 's:12|nn uq', name: 's:200|nn', industry: 's:100', contact_name: 's:150', contact_email: 's:200',

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="/favicon.png" />
   <title>DeliverIQ · ProwessIQ</title>
+  <script>/* start in the last-used theme so the page does not flash */
+    try { var t = localStorage.getItem('diq-theme'); if (t && t !== 'prowess') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
 </head>
 <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>

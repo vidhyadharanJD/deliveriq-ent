@@ -20,7 +20,7 @@ jobs:
       DELIVERIQ_BASE: /u01/reactJS/deliveriq
     steps:
       - name: Get the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Server tests (stop here if any fail - live app is not touched)
         run: |

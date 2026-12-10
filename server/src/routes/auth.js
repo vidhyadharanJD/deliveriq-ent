@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const db = require('../db');
 const A = require('../auth');
-const { h, bad, HttpError, str, now } = require('../util');
+const { h, bad, HttpError, str, now, THEMES, companyTheme, log } = require('../util');
 
 const ROLE_LABELS = { MD: 'Managing Director', AMD: 'AMD', HR: 'Human Resources', PM: 'Project Manager', EMP: 'Employee' };
 
@@ -14,6 +14,7 @@ async function profile(c, u) {
     id: u.id, name: u.name, email: u.email, role: u.role_code, role_label: ROLE_LABELS[u.role_code], designation: u.designation,
     department: u.department, phone: u.phone, employee_code: u.employee_code, must_change_pw: !!u.must_change_pw,
     last_login: u.last_login, teams, reporting_manager: rm, has_reportees: Number(reportees.n) > 0,
+    theme: u.theme || null, company_theme: await companyTheme(c),
   };
 }
 
@@ -51,6 +52,36 @@ router.post('/password', h(async (req, res) => {
   await db.tx((c) => c.exec('UPDATE users SET password_hash = :h, must_change_pw = 0 WHERE id = :id', { h: hash, id: req.user.id }));
   A.setCookie(res, A.sign({ id: req.user.id, password_hash: hash }));   // keep this session valid
   res.json({ ok: true });
+}));
+
+/* Colour themes. Public: the company default (used by the login page). */
+router.get('/theme', h(async (req, res) => {
+  res.json({ themes: THEMES, company_theme: await db.read((c) => companyTheme(c)) });
+}));
+
+/* My own theme; null / '' = follow the company default. */
+router.post('/theme', h(async (req, res) => {
+  if (!req.user) throw new HttpError(401, 'Please sign in.');
+  const t = req.body.theme ? String(req.body.theme) : null;
+  if (t && !THEMES.includes(t)) throw bad('Unknown theme.');
+  await db.tx((c) => c.exec('UPDATE users SET theme = :t WHERE id = :id', { t, id: req.user.id }));
+  res.json({ ok: true, theme: t });
+}));
+
+/* Company default theme: MD / AMD / HR only. */
+router.post('/company-theme', h(async (req, res) => {
+  if (!req.user) throw new HttpError(401, 'Please sign in.');
+  if (!['MD', 'AMD', 'HR'].includes(req.user.role_code)) throw new HttpError(403, 'Only MD, AMD or HR can change the company theme.');
+  const t = String(req.body.theme || '');
+  if (!THEMES.includes(t)) throw bad('Unknown theme.');
+  await db.tx(async (c) => {
+    await c.exec("UPDATE app_settings SET setting_value = :v WHERE setting_key = 'company_theme'", { v: t });
+    if (!(await c.one("SELECT setting_key FROM app_settings WHERE setting_key = 'company_theme'"))) {
+      await c.exec("INSERT INTO app_settings (setting_key, setting_value) VALUES ('company_theme', :v)", { v: t });
+    }
+    await log(c, req.user, 'settings', 0, `Company theme set to ${t}`);
+  });
+  res.json({ ok: true, company_theme: t });
 }));
 
 router.post('/contact', h(async (req, res) => {

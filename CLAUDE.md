@@ -49,8 +49,10 @@ All changes write to `activity` (audit) via `U.log()`; people affected get `U.no
 - Never put secrets, wallet files or deliveriq.env in the repo.
 
 ## Schema changes (columns on existing tables)
-Add to `server/scripts/setup.js` a function run by `ddl` that checks `user_tab_columns` and runs
-`ALTER TABLE x ADD (col type)` only when missing. Keep it re-runnable.
+Automatic: `setup.js ddl` runs `addMissingColumns()`, which compares schema.js with `user_tab_columns` and runs
+`ALTER TABLE x ADD (...)` for anything missing (never drops). A new NOT NULL column needs a default (`d=`).
+Renames / type changes / data fixes still need an explicit, re-runnable step in setup.js.
+Theming: colours only through CSS variables (app.css :root, overridden in themes.css). No hard-coded #fff surfaces.
 
 ## Commands
 ```

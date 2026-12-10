@@ -1,0 +1,75 @@
+/* DeliverIQ colour themes. Default (no data-theme) = ProwessIQ navy & orange, defined in app.css :root.
+   --navy* = brand / primary colour, --orange* = accent colour. Status colours keep their meaning in every theme. */
+
+/* ---------- Ocean: blue & teal ---------- */
+[data-theme="ocean"]{
+  --navy:#0c4a6e; --navy-2:#0369a1; --navy-3:#0284c7; --navy-ink:#082f49; --navy-soft:#e0f0f8; --on-navy-2:#bfe0f2;
+  --orange:#0d9488; --orange-2:#0f766e; --orange-soft:#e3f6f3; --orange-line:#a7e3da;
+  --bg:#f0f6f9; --line:#dde7ee; --line-2:#e9f0f5; --surface-2:#f7fafc; --hover:#f5f9fb; --input-line:#cfdce6;
+}
+
+/* ---------- Forest: green ---------- */
+[data-theme="forest"]{
+  --navy:#1f4d3a; --navy-2:#2d6a4f; --navy-3:#40916c; --navy-ink:#12301f; --navy-soft:#e3f0e8; --on-navy-2:#c8e3d3;
+  --orange:#2f9e64; --orange-2:#237a4c; --orange-soft:#e6f5ec; --orange-line:#b5e0c6;
+  --bg:#f2f6f3; --line:#dfe8e2; --line-2:#ebf1ed; --surface-2:#f8fbf9; --hover:#f6faf7; --input-line:#cfdcd3;
+}
+
+/* ---------- Royal: purple & rose ---------- */
+[data-theme="royal"]{
+  --navy:#3b1f6b; --navy-2:#5b2f9e; --navy-3:#7445bf; --navy-ink:#24113f; --navy-soft:#efe8f8; --on-navy-2:#dccdf2;
+  --orange:#db2777; --orange-2:#be185d; --orange-soft:#fdeaf3; --orange-line:#f7c1da;
+  --bg:#f6f3fa; --line:#e7e1ef; --line-2:#f0ebf6; --surface-2:#fbf9fd; --hover:#faf7fc; --input-line:#dcd3e8;
+}
+
+/* ---------- Dark ---------- */
+[data-theme="dark"]{
+  color-scheme:dark;
+  --navy:#3d6fb0; --navy-2:#6c9bd8; --navy-3:#4f82c4; --navy-ink:#e8eef7; --navy-soft:#1d2c44; --on-navy-2:#d3def0;
+  --orange:#f28c28; --orange-2:#f5a352; --orange-soft:#33240f; --orange-line:#5a3d17;
+  --bg:#0f1623; --card:#172131; --line:#263246; --line-2:#1e293b; --surface-2:#1a2536; --hover:#1d293b; --input-line:#33415a;
+  --ink:#e5eaf2; --ink-2:#b4bfcf; --muted:#8592a6;
+  --blue:#60a5fa; --blue-soft:#1a2a45; --green:#4ade80; --green-soft:#14301f; --amber:#fbbf24; --amber-soft:#33280f;
+  --red:#fb8b5f; --red-soft:#3a1d14; --purple:#b49cfb; --purple-soft:#2a1f45; --gray:#a3acb9; --gray-soft:#242e3d;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3); --shadow-lg:0 12px 32px rgba(0,0,0,.5);
+}
+[data-theme="dark"] .brand img{background:#fff;border-radius:8px;padding:6px 8px}          /* keep the logo readable */
+[data-theme="dark"] .welcome{background:linear-gradient(120deg,#1b3354 0%,#22477a 70%,#2b5a95 100%)}
+[data-theme="dark"] .login-art{background:linear-gradient(135deg,#0b1220 0%,#14284a 55%,#1d3a66 100%)}
+[data-theme="dark"] .btn.success,[data-theme="dark"] .step.done .dot{background:#15803d;border-color:#15803d}
+[data-theme="dark"] .flash.success{border-color:#245c38;color:#bbf7d0}
+[data-theme="dark"] .flash.danger,[data-theme="dark"] .form-error{border-color:#6b2f1c;color:#fecdb8}
+[data-theme="dark"] .flash.warning{border-color:#6b5317;color:#fde68a}
+[data-theme="dark"] .flash.info{border-color:#294a80;color:#bfdbfe}
+[data-theme="dark"] .note.o{color:#fcd9b0}
+[data-theme="dark"] .btn.danger{border-color:#6b2f1c}
+[data-theme="dark"] .nav a.soon,[data-theme="dark"] .nav a.soon:hover{color:#56627a}
+[data-theme="dark"] .empty .icon{color:#46536a}
+[data-theme="dark"] .modal{background:rgba(0,0,0,.6)}
+[data-theme="dark"] .ce-blue,[data-theme="dark"] .doc .fi.doc,[data-theme="dark"] .doc .fi.docx{background:var(--blue-soft);color:var(--blue)}
+[data-theme="dark"] .ce-green,[data-theme="dark"] .doc .fi.xls,[data-theme="dark"] .doc .fi.xlsx,[data-theme="dark"] .doc .fi.csv,[data-theme="dark"] .dropzone .dz-ico{background:var(--green-soft);color:var(--green)}
+[data-theme="dark"] .ce-purple{background:var(--purple-soft);color:var(--purple)}
+[data-theme="dark"] .ce-red,[data-theme="dark"] .doc .fi.pdf{background:var(--red-soft);color:var(--red)}
+[data-theme="dark"] .ce-gray{background:var(--gray-soft);color:var(--gray)}
+[data-theme="dark"] .ce-amber,[data-theme="dark"] .ce-wfh{background:var(--amber-soft);color:var(--amber)}
+[data-theme="dark"] .prio.Critical{color:#f87171}
+[data-theme="dark"] table.sheet tr.done td .cell:not(.st){color:#8a96a8}
+
+/* ---------- theme picker (top bar) ---------- */
+.theme-menu{min-width:270px}
+.theme-menu .hd{padding:8px 10px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.theme-opt{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border:0;background:none;border-radius:8px;
+  font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.theme-opt:hover{background:var(--line-2)}
+.theme-opt.on{background:var(--orange-soft)}
+.theme-opt .sw{display:flex;flex:none;border-radius:7px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow)}
+.theme-opt .sw i{display:block;width:12px;height:26px}
+.theme-opt .tx{flex:1;line-height:1.25}
+.theme-opt .tx b{display:block;font-weight:600;font-size:13.5px}
+.theme-opt .tx small{font-size:11.5px}
+.theme-opt .ok{color:var(--orange-2)}
+.theme-menu .sep{height:1px;background:var(--line);margin:6px 4px}
+.theme-menu .co{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px 4px;font-size:12px;color:var(--muted)}
+.theme-menu .co button{border:1px solid var(--line);background:var(--card);color:var(--ink-2);border-radius:6px;padding:3px 9px;font:inherit;font-size:12px;cursor:pointer}
+.theme-menu .co button:hover{border-color:var(--orange);color:var(--orange-2)}
+html{transition:background-color .2s}

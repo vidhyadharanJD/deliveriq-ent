@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './app.css';
 import './extra.css';
+import './themes.css';
+import { applyTheme, effectiveTheme } from './themes';
 import { api } from './api';
 import Layout, { AuthCtx } from './components/Layout';
 import { ToastProvider, Loading } from './components/ui';
@@ -25,13 +27,17 @@ function App() {
     window.addEventListener('diq:logout', out); window.addEventListener('diq:mustchange', must);
     return () => { window.removeEventListener('diq:logout', out); window.removeEventListener('diq:mustchange', must); };
   }, [refresh]);
+  useEffect(() => {                                   // signed in: own theme or company default; login page: company default
+    if (user) applyTheme(effectiveTheme(user));
+    else if (user === null) api.get('/auth/theme').then((r) => applyTheme(r.company_theme)).catch(() => {});
+  }, [user]);
   const logout = async () => { await api.post('/auth/logout').catch(() => {}); setUser(null); };
 
   if (user === undefined) return <Loading />;
   if (!user) return <Routes><Route path="*" element={<Login onLogin={setUser} />} /></Routes>;
   return <AuthCtx.Provider value={{ user, refresh }}>
     <Routes>
-      <Route element={<Layout user={user} onLogout={logout} />}>
+      <Route element={<Layout user={user} onLogout={logout} onUserChanged={refresh} />}>
         <Route index element={<Dashboard />} />
         <Route path="projects" element={<ProjectList />} />
         <Route path="projects/pool" element={<ProjectList pool />} />

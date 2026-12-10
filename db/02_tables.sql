@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_login TIMESTAMP(0),
   created_by NUMBER(10),
   created_at TIMESTAMP(0) NOT NULL,
+  theme VARCHAR2(20 CHAR),
   CONSTRAINT pk_users PRIMARY KEY (id),
   CONSTRAINT uq_users_email UNIQUE (email),
   CONSTRAINT ck_users_role_code_v CHECK (role_code IN ('MD','AMD','HR','PM','EMP')),

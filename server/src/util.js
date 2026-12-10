@@ -31,6 +31,12 @@ function num(v) { if (v === '' || v === null || v === undefined) return null; co
 function day(v) { const s = str(v, 10); return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; }
 function bool(v) { return v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0; }
 
+const THEMES = ['prowess', 'dark', 'ocean', 'forest', 'royal'];   // must match client/src/themes.js
+async function companyTheme(c) {
+  const r = await c.one("SELECT setting_value AS v FROM app_settings WHERE setting_key = 'company_theme'");
+  return r && THEMES.includes(r.v) ? r.v : 'prowess';
+}
+
 async function log(c, user, entityType, entityId, action, details) {
   await c.exec(`INSERT INTO activity (entity_type, entity_id, user_id, action, details, created_at)
                 VALUES (:et, :eid, :uid, :action, :details, :at)`,
@@ -92,5 +98,6 @@ async function nextProjectCode(c, clientId, teamId, name, startDate) {
 
 module.exports = {
   HttpError, bad, forbidden, notFound, h, ROLES, EXEC, PRIORITIES, TEAM_TYPES, TASK_TYPES, MODULE_KINDS,
+  THEMES, companyTheme,
   now, today, str, int, num, day, bool, log, notify, userIdsByRole, teamMemberIds, myTeamIds, abbr3, fyCode, nextProjectCode,
 };

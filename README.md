@@ -55,12 +55,18 @@ Login (email), forced first-login password change, People (roles, reporting mana
 Workflows (stage templates), Projects (MD pool / PM self-assign, automatic codes CLIENT-TEAM-PRJ-FY-SEQ, stages,
 status, PM reassignment, audit trail), Dashboard, Notifications. The full schema for every module is already created.
 
+**Colour themes** (top bar 🎨): ProwessIQ (default), Dark, Ocean, Forest, Royal. Each user's choice is saved
+(`users.theme`) and follows them to any device; "Company default" follows the theme MD/AMD/HR set for everyone
+(`app_settings.company_theme`, also used on the login page). New themes: add to `client/src/themes.js`,
+`client/src/themes.css` and `THEMES` in `server/src/util.js`.
+
 Next phases: tasks & modules & board & documents → checklists, support roster, follow-up sheets, workload →
 leave & WFH → AI assistant + migration of data from the current DeliverIQ.
 
 ## Developers
 `server/` Express API (`npm test` runs API tests on an in-memory SQLite copy) · `client/` React + Vite (`npm run build`)
 · `server/src/schema.js` is the single source of the data model → `npm run ddl` regenerates `db/02_tables.sql`.
+New columns on existing tables are added automatically on deploy (`setup.js ddl` compares with `user_tab_columns`).
 
 ## Automatic deploys from GitHub
 Code lives in the private repo `vidhyadharanJD/deliveriq-ent`. Every push to `main` runs

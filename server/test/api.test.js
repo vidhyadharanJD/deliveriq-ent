@@ -121,3 +121,29 @@ test('workflows, dashboard, lookups', async () => {
   assert.ok((await call('md', 'GET', '/dashboard')).data.proj_stats);
   assert.equal((await call('md', 'GET', '/lookups')).data.priorities.length, 4);
 });
+
+test('colour themes: personal choice, company default, permissions', async () => {
+  assert.equal((await call('anon', 'GET', '/auth/theme')).data.company_theme, 'prowess');
+  await login('dev', 'dev1@x.com');
+  let me = (await call('dev', 'GET', '/auth/me')).data.user;
+  assert.equal(me.theme, null); assert.equal(me.company_theme, 'prowess');
+  assert.equal((await call('dev', 'POST', '/auth/theme', { theme: 'dark' })).status, 200);
+  assert.equal((await call('dev', 'GET', '/auth/me')).data.user.theme, 'dark');
+  assert.equal((await call('dev', 'POST', '/auth/theme', { theme: 'neon' })).status, 400);
+  assert.equal((await call('anon', 'POST', '/auth/theme', { theme: 'dark' })).status, 401);
+  // company default: EMP and PM refused, HR allowed (and audited)
+  assert.equal((await call('dev', 'POST', '/auth/company-theme', { theme: 'ocean' })).status, 403);
+  await login('pm1', 'pm1@x.com');
+  assert.equal((await call('pm1', 'POST', '/auth/company-theme', { theme: 'ocean' })).status, 403);
+  await login('hr', 'hr@x.com');
+  assert.equal((await call('hr', 'POST', '/auth/company-theme', { theme: 'bad' })).status, 400);
+  assert.equal((await call('hr', 'POST', '/auth/company-theme', { theme: 'ocean' })).status, 200);
+  assert.equal((await call('hr', 'POST', '/auth/company-theme', { theme: 'forest' })).status, 200);   // update path
+  assert.equal((await call('anon', 'GET', '/auth/theme')).data.company_theme, 'forest');
+  me = (await call('dev', 'GET', '/auth/me')).data.user;
+  assert.equal(me.theme, 'dark'); assert.equal(me.company_theme, 'forest');                          // own choice wins
+  assert.equal((await call('dev', 'POST', '/auth/theme', { theme: null })).status, 200);              // back to default
+  assert.equal((await call('dev', 'GET', '/auth/me')).data.user.theme, null);
+  const act = await db.read((c) => c.query("SELECT action FROM activity WHERE entity_type = 'settings'"));
+  assert.ok(act.some((a) => a.action === 'Company theme set to forest'));
+});

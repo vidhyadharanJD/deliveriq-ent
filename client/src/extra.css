@@ -10,6 +10,6 @@ a{cursor:pointer}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .form-error{background:var(--red-soft);border:1px solid #f5c9b8;color:#7c2d12;border-radius:8px;padding:10px 12px;font-size:13px}
 .tbl-actions{display:flex;gap:6px;justify-content:flex-end}
-.seg button{border:0;background:#fff;padding:7px 14px;font:inherit;font-weight:550;color:var(--ink-2);cursor:pointer}
+.seg button{border:0;background:var(--card);padding:7px 14px;font:inherit;font-weight:550;color:var(--ink-2);cursor:pointer}
 .seg button.on{background:var(--navy);color:#fff}
 .content{padding-bottom:60px}

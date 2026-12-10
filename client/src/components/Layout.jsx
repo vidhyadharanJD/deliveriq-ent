@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Icon, Avatar, ago } from './ui';
+import { Icon, Avatar, ago, useToast } from './ui';
+import { THEMES, applyTheme, effectiveTheme } from '../themes';
 
 export const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -26,6 +27,52 @@ function Bell() {
   </div>;
 }
 
+function ThemePicker({ user, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const toast = useToast();
+  useEffect(() => {
+    const f = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('click', f); return () => document.removeEventListener('click', f);
+  }, []);
+  const cur = effectiveTheme(user);
+  const canCompany = ['MD', 'AMD', 'HR'].includes(user.role);
+  const nameOf = (k) => (THEMES.find((t) => t.key === k) || THEMES[0]).name;
+  const pick = async (key) => {                       // key null = follow the company default
+    const prev = user.theme;
+    applyTheme(key || user.company_theme);           // instant, no reload
+    try { await api.post('/auth/theme', { theme: key }); onChanged(); }
+    catch (x) { applyTheme(prev || user.company_theme); toast(x.message, 'danger'); }
+  };
+  const setCompany = async () => {
+    try {
+      await api.post('/auth/company-theme', { theme: cur });
+      toast(`Company default theme is now ${nameOf(cur)}. It applies to everyone who has not picked their own.`, 'success');
+      onChanged();
+    } catch (x) { toast(x.message, 'danger'); }
+  };
+  return <div style={{ position: 'relative' }} ref={ref}>
+    <button className="iconbtn" type="button" title="Colour theme" onClick={() => setOpen(!open)}><Icon n="palette" /></button>
+    {open && <div className="dropdown theme-menu open">
+      <div className="hd">Colour theme</div>
+      {THEMES.map((t) => <button type="button" key={t.key} className={`theme-opt ${user.theme === t.key ? 'on' : ''}`} onClick={() => pick(t.key)}>
+        <span className="sw">{t.sw.map((c) => <i key={c} style={{ background: c }} />)}</span>
+        <span className="tx"><b>{t.name}</b><small className="muted">{t.desc}</small></span>
+        {user.theme === t.key && <span className="ok"><Icon n="check" sm /></span>}
+      </button>)}
+      <div className="sep" />
+      <button type="button" className={`theme-opt ${!user.theme ? 'on' : ''}`} onClick={() => pick(null)}>
+        <span className="tx"><b>Company default</b><small className="muted">Currently {nameOf(user.company_theme)}</small></span>
+        {!user.theme && <span className="ok"><Icon n="check" sm /></span>}
+      </button>
+      {canCompany && <div className="co">
+        <span>{user.company_theme === cur ? `${nameOf(cur)} is the company default` : `Make ${nameOf(cur)} the company default`}</span>
+        {user.company_theme !== cur && <button type="button" onClick={setCompany}>Set</button>}
+      </div>}
+    </div>}
+  </div>;
+}
+
 function UserMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -43,7 +90,7 @@ function UserMenu({ user, onLogout }) {
   </div>;
 }
 
-export default function Layout({ user, onLogout }) {
+export default function Layout({ user, onLogout, onUserChanged }) {
   const [side, setSide] = useState(false);
   const loc = useLocation();
   const nav = useNavigate();
@@ -76,6 +123,7 @@ export default function Layout({ user, onLogout }) {
         <button className="iconbtn menu-toggle" type="button" onClick={() => setSide(!side)}><Icon n="menu" /></button>
         <div className="spacer" />
         {['MD', 'AMD', 'PM'].includes(r) && <Link className="btn primary" to="/projects/new"><Icon n="plus" sm /> New project</Link>}
+        <ThemePicker user={user} onChanged={onUserChanged} />
         <Bell />
         <UserMenu user={user} onLogout={onLogout} />
       </header>
