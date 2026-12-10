@@ -36,6 +36,7 @@ function ask(q, hidden) {
 }
 
 async function check() {
+  if (config.db.driver === 'sqlite') { console.log('SQLite (test database): OK'); return; }
   const rows = await db.read((c) => c.query("SELECT LOWER(table_name) AS t FROM user_tables"));
   const have = new Set(rows.map((r) => r.t));
   const missing = Object.keys(TABLES).filter((t) => !have.has(t));
@@ -103,6 +104,7 @@ function ddlStatements() {
 }
 
 async function ddl() {
+  if (config.db.driver === 'sqlite') { console.log('SQLite: tables are created automatically - nothing to do.'); return; }
   const stmts = ddlStatements();
   let n = 0;
   await db.read(async (c) => {

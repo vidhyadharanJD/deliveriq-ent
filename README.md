@@ -61,3 +61,15 @@ leave & WFH → AI assistant + migration of data from the current DeliverIQ.
 ## Developers
 `server/` Express API (`npm test` runs API tests on an in-memory SQLite copy) · `client/` React + Vite (`npm run build`)
 · `server/src/schema.js` is the single source of the data model → `npm run ddl` regenerates `db/02_tables.sql`.
+
+## Automatic deploys from GitHub
+Code lives in the private repo `vidhyadharanJD/deliveriq-ent`. Every push to `main` runs
+`.github/workflows/deploy.yml` on the self-hosted runner on jd-app:
+tests -> build -> `scripts/02_install.sh --upgrade` (no questions; updates tables first; reloads with no downtime;
+puts the previous version back by itself if `/api/health` fails; the failed copy is kept in `app.failed`).
+Results: GitHub repo -> **Actions** tab. The running version is in `/u01/reactJS/deliveriq/app/VERSION`.
+
+One-time runner setup (as oracle): GitHub repo -> Settings -> Actions -> Runners -> New self-hosted runner (Linux),
+copy the token, then `bash /u01/reactJS/deliveriq-ent/scripts/03_runner_setup.sh`. Runner logs: `pm2 logs gh-runner`.
+Manual re-deploy: Actions tab -> "Deploy to jd-app" -> Run workflow.
+

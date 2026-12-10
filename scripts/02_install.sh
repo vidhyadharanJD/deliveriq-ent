@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # DeliverIQ Enterprise - step 2: install / upgrade the app.   bash 02_install.sh   (as the normal user, not root)
 # Safe to re-run for upgrades: code is replaced; deliveriq.env, uploads and the database are kept.
+#   bash 02_install.sh --upgrade   no questions, no sudo: used by the automatic GitHub deploy. Needs an existing
+#                                  install. Updates tables first, reloads with no downtime, and puts the previous
+#                                  version back by itself if the health check fails.
 set -euo pipefail
+UPGRADE=0; [ "${1:-}" = "--upgrade" ] && UPGRADE=1
 BASE="${DELIVERIQ_BASE:-/u01/reactJS/deliveriq}"
 case "$BASE" in /u01/python|/u01/python/*) echo "Refusing to install into /u01/python (the existing Python DeliverIQ lives there)."; exit 1;; esac
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,10 +27,43 @@ if [ ! -f "$SRC/client/dist/index.html" ] || [ -n "$(find "$SRC/client/src" "$SR
   (cd "$SRC/client" && { [ -d node_modules ] && [ ! package-lock.json -nt node_modules/.package-lock.json ] || npm ci --no-audit --no-fund; } && npm run build)
 fi
 
-echo "Copying application to $BASE/app ..."
+echo "Copying application to $BASE/app.new ..."
 rm -rf "$BASE/app.new" && mkdir -p "$BASE/app.new"
 cp -r "$SRC/server" "$SRC/db" "$SRC/nginx" "$SRC/scripts" "$BASE/app.new/"
 mkdir -p "$BASE/app.new/client" && cp -r "$SRC/client/dist" "$BASE/app.new/client/"
+( cd "$SRC" && git rev-parse --short HEAD 2>/dev/null || echo zip ) > "$BASE/app.new/VERSION"
+
+# ---- automatic upgrade (GitHub deploy): no prompts, no sudo, rollback on failure
+if [ "$UPGRADE" = "1" ]; then
+  [ -f "$ENVF" ] || { echo "No $ENVF - do the first install with 'bash 02_install.sh' (without --upgrade)."; exit 1; }
+  set -a; . "$ENVF"; set +a
+  NP=${NGINX_PORT:-8085}
+  echo "Updating database tables (adds only what is missing)..."
+  ( cd "$BASE/app.new/server" && node scripts/setup.js ddl && node scripts/setup.js check && node scripts/setup.js seed ) \
+    || { echo "Database step failed - live app NOT changed."; rm -rf "$BASE/app.new"; exit 1; }
+  OLDV=$(cat "$BASE/app/VERSION" 2>/dev/null || echo previous)
+  rm -rf "$BASE/app.old"; mv "$BASE/app" "$BASE/app.old"; mv "$BASE/app.new" "$BASE/app"
+  healthy() {
+    for i in $(seq 1 15); do
+      sleep 2
+      curl -fs "http://127.0.0.1:$APP_PORT/api/health" >/dev/null && curl -fs "http://127.0.0.1:$NP/api/health" >/dev/null && return 0
+    done; return 1
+  }
+  pm2 startOrReload "$BASE/app/scripts/ecosystem.config.js" --update-env
+  if healthy; then
+    pm2 save >/dev/null
+    echo "DEPLOYED version $(cat "$BASE/app/VERSION") (was $OLDV). Health OK on :$APP_PORT and :$NP"
+    exit 0
+  fi
+  echo "Health check FAILED - recent errors:"; pm2 logs deliveriq --err --lines 40 --nostream 2>/dev/null || true
+  echo "Rolling back to $OLDV ..."
+  rm -rf "$BASE/app.failed"; mv "$BASE/app" "$BASE/app.failed"; mv "$BASE/app.old" "$BASE/app"
+  pm2 startOrReload "$BASE/app/scripts/ecosystem.config.js" --update-env
+  if healthy; then echo "ROLLED BACK - $OLDV is running again. The failed version is kept in $BASE/app.failed"
+  else echo "ROLLBACK ALSO UNHEALTHY - check: pm2 logs deliveriq"; fi
+  exit 1
+fi
+
 rm -rf "$BASE/app.old"; [ -d "$BASE/app/server" ] && mv "$BASE/app" "$BASE/app.old" || rm -rf "$BASE/app"
 mv "$BASE/app.new" "$BASE/app"
 

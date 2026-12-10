@@ -1,0 +1,42 @@
+# Automatic deploy of DeliverIQ Enterprise to jd-app.
+# Runs on the self-hosted runner installed by scripts/03_runner_setup.sh (label "deliveriq").
+# Every push to main: test -> build -> upgrade the live app (with automatic rollback if unhealthy).
+name: Deploy to jd-app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}          # "Run workflow" button in the Actions tab
+
+concurrency:
+  group: deploy-jd-app
+  cancel-in-progress: false      # never stop a deploy half-way
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, deliveriq]
+    timeout-minutes: 30
+    env:
+      DELIVERIQ_BASE: /u01/reactJS/deliveriq
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Server tests (stop here if any fail - live app is not touched)
+        run: |
+          node -v
+          node -e "require('node:sqlite')" 2>/dev/null || export NODE_OPTIONS=--experimental-sqlite
+          cd server
+          npm ci --no-audit --no-fund
+          npm test
+
+      - name: Build and upgrade the live app (rolls back by itself on failure)
+        run: bash scripts/02_install.sh --upgrade
+
+      - name: Keep the server's Git copy up to date
+        if: success()
+        run: |
+          if [ -d /u01/reactJS/deliveriq-ent/.git ]; then
+            git -C /u01/reactJS/deliveriq-ent pull --ff-only \
+              || echo "::warning::/u01/reactJS/deliveriq-ent has local changes - not updated (the live app IS deployed)."
+          fi

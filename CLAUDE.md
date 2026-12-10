@@ -58,6 +58,8 @@ cd server && npm test                 # must pass before delivering
 cd server && npm run ddl              # after schema.js changes
 cd client && npm install && npm run build   # produces client/dist (served by Node)
 cd scripts && bash 02_install.sh      # deploy/upgrade the installed copy (keeps env, wallet, uploads, data)
+git push origin main                  # = deploy: GitHub Actions runner on jd-app runs tests + 02_install.sh --upgrade
+                                      #   (auto-rollback on failed health check; see Actions tab for the log)
 pm2 logs deliveriq --lines 100        # runtime errors
 ```
 Local run against SQLite: `cd server && DB_DRIVER=sqlite SQLITE_FILE=/tmp/diq.db PORT=7010 node src/index.js`
@@ -66,7 +68,7 @@ Local run against SQLite: `cd server && DB_DRIVER=sqlite SQLITE_FILE=/tmp/diq.db
 1. Backend route + permission checks + audit log + notifications where people are affected.
 2. Frontend page/section using existing components and styles.
 3. Tests added to server/test for the new API behaviour; `npm test` passes; client builds without errors.
-4. README "What is in" section updated. Deploy with `02_install.sh`.
+4. README "What is in" section updated. Deploy = push to `main` (only after the user said "go ahead").
 
 ## Roadmap (not built yet in this version)
 Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
