@@ -1,0 +1,24 @@
+{
+  "name": "deliveriq-server",
+  "version": "2.0.0",
+  "private": true,
+  "description": "DeliverIQ enterprise API - ProwessIQ Information Systems",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "ddl": "node scripts/gen-ddl.js",
+    "setup": "node scripts/setup.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "compression": "^1.7.5",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "oracledb": "^6.7.0"
+  }
+}

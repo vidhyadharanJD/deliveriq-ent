@@ -1,0 +1,74 @@
+# DeliverIQ Enterprise — guide for Claude
+
+Internal project-delivery tracker for ProwessIQ Information Systems Pvt Ltd.
+React (Vite) frontend + Node.js/Express API + Oracle Autonomous Database 26ai (ATP, schema DELIVERIQ, wallet/mTLS).
+
+## Layout
+```
+server/                 Node API (CommonJS, Node 22)
+  src/index.js          app setup, error handler, mounts routes under /api
+  src/config.js         all settings come from env (deliveriq.env)
+  src/db.js             Oracle pool (node-oracledb thin, wallet) + SQLite emulation for tests
+  src/schema.js         SINGLE SOURCE of the data model (all 29 tables)
+  src/auth.js           JWT cookie, roles(), csrf (X-DIQ header), passwords
+  src/util.js           h() wrapper, HttpError/bad/forbidden, log(), notify(), codes, validators
+  src/routes/*.js       auth.js, people.js (users/clients/teams), projects.js (workflows/projects/dashboard/notifications)
+  scripts/gen-ddl.js    schema.js -> db/02_tables.sql (Oracle) and SQLite DDL for tests
+  scripts/setup.js      check | ddl | seed | create-md | create-user | reset-password
+  test/api.test.js      API tests (node:test) against in-memory SQLite
+client/                 React 18 + react-router 6, plain CSS (src/app.css = design system, src/extra.css)
+  src/api.js            fetch wrapper (adds X-DIQ header, JSON errors)
+  src/components/ui.jsx Icon, Badge, Prio, Progress, Field, useApi, toasts, date helpers
+  src/components/Layout.jsx  sidebar, topbar, auth context (useAuth, isExec)
+  src/pages/*.jsx       one file per area
+db/                     01_create_schema.sql (DBCS only), 02_tables.sql (GENERATED - never edit by hand)
+scripts/                00_prereqs.sh, 01_mkdir.sh, 02_install.sh (install/upgrade), ecosystem.config.js (pm2)
+nginx/deliveriq.conf    template, __PORT__ replaced by NGINX_PORT (default 8085)
+```
+Installed copy runs from `/u01/reactJS/deliveriq` (pm2 app `deliveriq`, port 7010 behind Nginx :8085).
+The old Python DeliverIQ in `/u01/python` must never be touched.
+
+## Roles & rules (business)
+MD, AMD (exec: everything) · HR (people, teams, workflows) · PM (own projects, can create projects -> becomes PM)
+· EMP. Every non-MD user needs a reporting manager. Project code = CLIENT(3)-TEAM(3)-NAME(3)-FY(Apr-Mar)-SEQ.
+All changes write to `activity` (audit) via `U.log()`; people affected get `U.notify()`.
+
+## Coding rules
+- SQL must work on Oracle 23ai/26ai AND the SQLite test emulation: named binds `:name`, `COALESCE`,
+  `FETCH FIRST n ROWS ONLY`, no vendor date functions (bind JS Dates / 'YYYY-MM-DD' strings), no LISTAGG
+  (aggregate in JS), avoid Oracle reserved words as column names. Result keys are lower-case.
+- Inserts: `await c.insert(table, {...})` returns the new id. Writes go inside `db.tx(async c => ...)`; reads `db.read`.
+- IN-lists: `db.inList('p', ids)` -> `{sql, binds}`.
+- Dates without time are `day` columns ('YYYY-MM-DD' strings). Timestamps are bound as JS `Date`.
+- Route handlers: wrap with `h()`, guard with `A.roles(...)`, throw `bad()/forbidden()/notFound()`.
+- New table/column: edit `server/src/schema.js`, run `npm run ddl` (regenerates db/02_tables.sql). The installer
+  runs `setup.js ddl`, which only CREATEs missing tables/indexes. For a NEW COLUMN on an existing table also add an
+  idempotent `ALTER TABLE ... ADD` step (see "Schema changes" below) — CREATE TABLE IF NOT EXISTS won't add it.
+- UI: reuse classes from app.css (card, card-h, card-b, grid g2/g3/g4/g-main, table.t, badge b-*, btn primary/navy/ghost,
+  form/row/field, tabs, kpi). Keep ProwessIQ colours (navy #17365d, orange #f28c28).
+- Never put secrets, wallet files or deliveriq.env in the repo.
+
+## Schema changes (columns on existing tables)
+Add to `server/scripts/setup.js` a function run by `ddl` that checks `user_tab_columns` and runs
+`ALTER TABLE x ADD (col type)` only when missing. Keep it re-runnable.
+
+## Commands
+```
+cd server && npm test                 # must pass before delivering
+cd server && npm run ddl              # after schema.js changes
+cd client && npm install && npm run build   # produces client/dist (served by Node)
+cd scripts && bash 02_install.sh      # deploy/upgrade the installed copy (keeps env, wallet, uploads, data)
+pm2 logs deliveriq --lines 100        # runtime errors
+```
+Local run against SQLite: `cd server && DB_DRIVER=sqlite SQLITE_FILE=/tmp/diq.db PORT=7010 node src/index.js`
+
+## Definition of done for an enhancement
+1. Backend route + permission checks + audit log + notifications where people are affected.
+2. Frontend page/section using existing components and styles.
+3. Tests added to server/test for the new API behaviour; `npm test` passes; client builds without errors.
+4. README "What is in" section updated. Deploy with `02_install.sh`.
+
+## Roadmap (not built yet in this version)
+Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
+Phase 4 leave & WFH · Phase 5 AI assistant (Ollama) + data migration from the Python DeliverIQ.
+The Python version (`/u01/python/deliveriq/app/app.py`) is the functional reference for these.

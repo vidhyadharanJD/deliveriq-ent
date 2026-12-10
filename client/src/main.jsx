@@ -1,0 +1,65 @@
+import { StrictMode, useCallback, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import './app.css';
+import './extra.css';
+import { api } from './api';
+import Layout, { AuthCtx } from './components/Layout';
+import { ToastProvider, Loading } from './components/ui';
+import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import { ProjectList, ProjectForm, ProjectView } from './pages/Projects';
+import { ClientList, ClientForm, ClientView } from './pages/Clients';
+import { TeamList, TeamForm } from './pages/Teams';
+import { PeopleList, PersonForm } from './pages/People';
+import { WorkflowList, WorkflowForm } from './pages/Workflows';
+import { Profile, Notifications, NotFound } from './pages/Misc';
+
+function App() {
+  const [user, setUser] = useState(undefined);
+  const refresh = useCallback(() => api.get('/auth/me').then((r) => setUser(r.user)).catch(() => setUser(null)), []);
+  useEffect(() => {
+    refresh();
+    const out = () => setUser(null);
+    const must = () => refresh();
+    window.addEventListener('diq:logout', out); window.addEventListener('diq:mustchange', must);
+    return () => { window.removeEventListener('diq:logout', out); window.removeEventListener('diq:mustchange', must); };
+  }, [refresh]);
+  const logout = async () => { await api.post('/auth/logout').catch(() => {}); setUser(null); };
+
+  if (user === undefined) return <Loading />;
+  if (!user) return <Routes><Route path="*" element={<Login onLogin={setUser} />} /></Routes>;
+  return <AuthCtx.Provider value={{ user, refresh }}>
+    <Routes>
+      <Route element={<Layout user={user} onLogout={logout} />}>
+        <Route index element={<Dashboard />} />
+        <Route path="projects" element={<ProjectList />} />
+        <Route path="projects/pool" element={<ProjectList pool />} />
+        <Route path="projects/new" element={<ProjectForm />} />
+        <Route path="projects/:id" element={<ProjectView />} />
+        <Route path="projects/:id/edit" element={<ProjectForm />} />
+        <Route path="clients" element={<ClientList />} />
+        <Route path="clients/new" element={<ClientForm />} />
+        <Route path="clients/:id" element={<ClientView />} />
+        <Route path="clients/:id/edit" element={<ClientForm />} />
+        <Route path="teams" element={<TeamList />} />
+        <Route path="teams/new" element={<TeamForm />} />
+        <Route path="teams/:id/edit" element={<TeamForm />} />
+        <Route path="people" element={<PeopleList />} />
+        <Route path="people/new" element={<PersonForm />} />
+        <Route path="people/:id/edit" element={<PersonForm />} />
+        <Route path="workflows" element={<WorkflowList />} />
+        <Route path="workflows/new" element={<WorkflowForm />} />
+        <Route path="workflows/:id/edit" element={<WorkflowForm />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="login" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  </AuthCtx.Provider>;
+}
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode><BrowserRouter><ToastProvider><App /></ToastProvider></BrowserRouter></StrictMode>,
+);

@@ -1,0 +1,10 @@
+node_modules/
+client/dist/
+*.env
+deliveriq.env
+wallet/
+Wallet_*.zip
+uploads/
+logs/
+*.log
+.DS_Store

@@ -1,0 +1,15 @@
+/* additions for the React version */
+body{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+.toasts{position:fixed;top:72px;right:22px;z-index:200;display:flex;flex-direction:column;gap:8px;max-width:420px}
+.toasts .flash{box-shadow:var(--shadow-lg);margin:0}
+.spinner{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--orange);border-radius:50%;margin:0 auto 8px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.nav a.soon{color:#b3bbc8;font-size:13px;padding:6px 12px;cursor:default}
+.nav a.soon:hover{background:none;color:#b3bbc8}
+a{cursor:pointer}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.form-error{background:var(--red-soft);border:1px solid #f5c9b8;color:#7c2d12;border-radius:8px;padding:10px 12px;font-size:13px}
+.tbl-actions{display:flex;gap:6px;justify-content:flex-end}
+.seg button{border:0;background:#fff;padding:7px 14px;font:inherit;font-weight:550;color:var(--ink-2);cursor:pointer}
+.seg button.on{background:var(--navy);color:#fff}
+.content{padding-bottom:60px}

@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { api } from '../api';
+import { Icon } from '../components/ui';
+
+export default function Login({ onLogin }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setErr(''); setBusy(true);
+    try { const r = await api.post('/auth/login', { email, password }); onLogin(r.user); } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return <div className="login-wrap">
+    <section className="login-art">
+      <span className="pill"><Icon n="shield" sm /> ProwessIQ Information Systems Pvt Ltd · Internal</span>
+      <div>
+        <h1>Every project. Every stage.<br /><em>One clear view.</em></h1>
+        <p style={{ marginTop: 14 }}>DeliverIQ tracks work from the MD&apos;s desk to production — development, code review, testing, UAT and go-live — with full accountability at every hand-off.</p>
+        <div className="feat">
+          <div><Icon n="flow" /> Configurable delivery stages per client, project or manager</div>
+          <div><Icon n="users" /> Team queues with single-owner pick-up</div>
+          <div><Icon n="shield" /> Built on Oracle Database 23ai</div>
+          <div><Icon n="activity" /> Complete audit trail of every assignment</div>
+        </div>
+      </div>
+      <small style={{ color: '#8fa6c4', position: 'relative', zIndex: 1 }}>DeliverIQ Enterprise · Project Delivery Tracker</small>
+    </section>
+    <section className="login-form">
+      <form className="login-box" onSubmit={submit}>
+        <img src="/logo.png" alt="ProwessIQ" />
+        <h2>Sign in to DeliverIQ</h2>
+        <div className="sub">Use your company email address.</div>
+        {err && <div className="flash danger"><Icon n="alert" sm /><div>{err}</div></div>}
+        <div className="field"><label>Email address</label><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@prowessiq.com" /></div>
+        <div className="field"><label>Password</label><div className="pw-wrap">
+          <input type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+          <button type="button" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button></div></div>
+        <button className="btn primary lg block" disabled={busy} style={{ marginTop: 8 }}>{busy ? 'Signing in…' : 'Sign in'} <Icon n="arrow" sm /></button>
+        <p className="muted" style={{ marginTop: 22, fontSize: 12.5 }}>Forgot your password? Contact HR or your administrator to reset it.</p>
+      </form>
+    </section>
+  </div>;
+}

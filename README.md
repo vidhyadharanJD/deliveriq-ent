@@ -1,0 +1,63 @@
+# DeliverIQ Enterprise (Phase 1)
+React + Node.js + Oracle Database 23ai · ProwessIQ Information Systems Pvt Ltd
+
+```
+Browser ─▶ Nginx :8085 (HTTPS later) ─▶ Node.js API :7010 (pm2, 2 processes) ─▶ Oracle 23ai PDB JARVIS, schema DELIVERIQ
+                                        └─ also serves the built React app
+```
+Installed at `/u01/reactJS/deliveriq` on the application server (the Python DeliverIQ on :7005 keeps running).
+
+## Install — step by step
+
+### Option 1: Oracle Autonomous Database (ATP)  — nothing to run on the database side
+1. Copy the wallet zip (e.g. `Wallet_OCTANE.zip`) to the application server, e.g. `/home/oracle/Wallet_OCTANE.zip`.
+2. On the application server:
+```
+mkdir -p /tmp/diq_ent && unzip -q deliveriq-ent.zip -d /tmp/diq_ent && cd /tmp/diq_ent/deliveriq-ent/scripts
+sudo bash 00_prereqs.sh     # Node.js 22, pm2, Nginx, SELinux + firewall (once)
+sudo bash 01_mkdir.sh       # /u01/reactJS/deliveriq folders (once)
+bash 02_install.sh          # choose 1 (ATP): wallet path, service (octane_tp), wallet password,
+                            # new DELIVERIQ password, ADMIN password (once, not saved) -> creates user + tables,
+                            # seeds data, creates the first MD login, starts the app behind Nginx
+pm2 startup systemd         # run the sudo command it prints, so the app starts on boot
+```
+The wallet is copied to `/u01/reactJS/deliveriq/wallet` (readable only by the app user).
+Recommended: in the ATP console set an **Access Control List** with the application server's public / NAT IP.
+
+### Option 2: Oracle Base Database (DBCS, PDB JARVIS)
+On the DB server as `oracle`: `sqlplus / as sysdba @01_create_schema.sql` (creates tablespace + DELIVERIQ user,
+prints the PDB service name). Then run the same three scripts above on the application server and choose 2.
+Tables are created by the installer (or manually with `02_tables.sql`).
+
+OCI: allow TCP 8085 (later 443) inbound to the application server; DBCS also needs TCP 1521 from the app subnet,
+ATP needs outbound TCP 1522 from the app server (internet or NAT gateway).
+
+Open `http://<app-server-ip>:8085/` and sign in with the MD account.
+
+## Upgrades
+Unzip the new package to /tmp (never inside /u01/reactJS/deliveriq) and run `bash 02_install.sh` again.
+`db/02_tables.sql` is safe to re-run (CREATE … IF NOT EXISTS) when new tables arrive.
+
+## Admin
+```
+cd /u01/reactJS/deliveriq/app/server && set -a && . ../../deliveriq.env && set +a
+node scripts/setup.js check                       # DB connection + tables
+node scripts/setup.js reset-password user@prowessiq.com
+pm2 status | pm2 logs deliveriq | pm2 restart deliveriq
+```
+
+## HTTPS later
+Put the certificate + key in `/etc/nginx/ssl/`, use the HTTPS block at the bottom of `/etc/nginx/conf.d/deliveriq.conf`,
+set `COOKIE_SECURE=1` in `/u01/reactJS/deliveriq/deliveriq.env`, then `sudo systemctl reload nginx && pm2 restart deliveriq`.
+
+## What is in Phase 1
+Login (email), forced first-login password change, People (roles, reporting manager, teams), Clients, Teams (codes),
+Workflows (stage templates), Projects (MD pool / PM self-assign, automatic codes CLIENT-TEAM-PRJ-FY-SEQ, stages,
+status, PM reassignment, audit trail), Dashboard, Notifications. The full schema for every module is already created.
+
+Next phases: tasks & modules & board & documents → checklists, support roster, follow-up sheets, workload →
+leave & WFH → AI assistant + migration of data from the current DeliverIQ.
+
+## Developers
+`server/` Express API (`npm test` runs API tests on an in-memory SQLite copy) · `client/` React + Vite (`npm run build`)
+· `server/src/schema.js` is the single source of the data model → `npm run ddl` regenerates `db/02_tables.sql`.
