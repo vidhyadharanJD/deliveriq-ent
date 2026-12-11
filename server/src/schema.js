@@ -18,6 +18,7 @@ T.users = {
   reporting_manager_id: 'fk:users|del=null', is_active: 'bool|nn d=1', must_change_pw: 'bool|nn d=1',
   last_login: 'ts', created_by: 'int', created_at: 'ts|nn',
   theme: 's:20',                 // personal colour theme; NULL = company default
+  zoho_id: 's:64',               // Zoho user id (OIDC sub), bound on first "Sign in with Zoho"
 };
 T.clients = {
   id: 'id', code: 's:12|nn uq', name: 's:200|nn', industry: 's:100', contact_name: 's:150', contact_email: 's:200',

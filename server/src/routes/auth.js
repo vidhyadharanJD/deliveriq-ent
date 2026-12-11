@@ -16,6 +16,7 @@ async function profile(c, u) {
     last_login: u.last_login, teams, reporting_manager: rm, has_reportees: Number(reportees.n) > 0,
     theme: u.theme || null, company_theme: await companyTheme(c),
     attendiq: Boolean(require('../config').attendiq()),     // show the Attendance menu
+    zoho_linked: Boolean(u.zoho_id), signed_in_with: u.via || 'password',
   };
 }
 
@@ -34,6 +35,11 @@ router.post('/login', h(async (req, res) => {
   const p = await db.read((c) => profile(c, u));
   res.json({ user: p });
 }));
+
+router.use(require('./zoho'));
+
+/* Public: which sign-in options the login page should show. */
+router.get('/options', (req, res) => res.json({ zoho: Boolean(require('../config').zoho()) }));
 
 router.post('/logout', (req, res) => { res.clearCookie(A.COOKIE, { path: '/' }); res.json({ ok: true }); });
 

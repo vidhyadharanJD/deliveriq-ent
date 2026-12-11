@@ -13,3 +13,10 @@ a{cursor:pointer}
 .seg button{border:0;background:var(--card);padding:7px 14px;font:inherit;font-weight:550;color:var(--ink-2);cursor:pointer}
 .seg button.on{background:var(--navy);color:#fff}
 .content{padding-bottom:60px}
+
+/* Sign in with Zoho */
+.zoho-btn{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--input-line);background:var(--card);
+  color:var(--ink);font-weight:600;text-decoration:none;margin-bottom:4px}
+.zoho-btn:hover{border-color:var(--navy-2);background:var(--surface-2)}
+.or-line{display:flex;align-items:center;gap:10px;margin:16px 0 10px;color:var(--muted);font-size:12px}
+.or-line::before,.or-line::after{content:"";flex:1;height:1px;background:var(--line)}

@@ -1,6 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Icon } from '../components/ui';
+
+const ZOHO_ERRORS = {
+  notuser: 'Your Zoho account is not in DeliverIQ yet. Ask HR to add you with your company email.',
+  inactive: 'Your DeliverIQ account is inactive. Contact HR.',
+  domain: 'Please use your ProwessIQ Zoho account (@prowessiq.com).',
+  unverified: 'Your Zoho email address is not verified yet.',
+  mismatch: 'This DeliverIQ account is linked to a different Zoho account. Contact HR.',
+  denied: 'Zoho sign-in was cancelled.',
+  expired: 'The Zoho sign-in took too long or was opened in another tab. Please try again.',
+  off: 'Zoho sign-in is not available right now. Use your email and password.',
+  zoho: 'Zoho sign-in failed. Please try again, or use your email and password.',
+};
 
 export default function Login({ onLogin }) {
   const [email, setEmail] = useState('');
@@ -8,6 +20,12 @@ export default function Login({ onLogin }) {
   const [show, setShow] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [zoho, setZoho] = useState(false);
+  useEffect(() => {
+    api.get('/auth/options').then((o) => setZoho(Boolean(o.zoho))).catch(() => {});
+    const z = new URLSearchParams(window.location.search).get('zerr');
+    if (z) { setErr(ZOHO_ERRORS[z] || ZOHO_ERRORS.zoho); window.history.replaceState(null, '', window.location.pathname); }
+  }, []);
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
     try { const r = await api.post('/auth/login', { email, password }); onLogin(r.user); } catch (x) { setErr(x.message); } finally { setBusy(false); }
@@ -33,6 +51,10 @@ export default function Login({ onLogin }) {
         <h2>Sign in to DeliverIQ</h2>
         <div className="sub">Use your company email address.</div>
         {err && <div className="flash danger"><Icon n="alert" sm /><div>{err}</div></div>}
+        {zoho && <>
+          <a className="btn zoho-btn lg block" href="/api/auth/zoho/start"><Icon n="shield" sm /> Sign in with Zoho</a>
+          <div className="or-line"><span>or use your DeliverIQ password</span></div>
+        </>}
         <div className="field"><label>Email address</label><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@prowessiq.com" /></div>
         <div className="field"><label>Password</label><div className="pw-wrap">
           <input type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />

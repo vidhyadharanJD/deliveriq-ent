@@ -181,3 +181,83 @@ test('AttendIQ single sign-on: token format, roles, not configured, anonymous', 
   assert.notEqual(r2.data.url, r.data.url);                                                    // new nonce each time
   delete process.env.ATTENDIQ_URL; delete process.env.ATTENDIQ_SSO_SECRET;
 });
+
+test('Sign in with Zoho: full OIDC flow and every refusal', async () => {
+  const crypto = require('crypto');
+  const jwt = require('jsonwebtoken');
+  const express = require('express');
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' };
+  let next = {}; let signWith = privateKey; let lastVerifier = '';
+  const fz = express(); fz.use(express.urlencoded({ extended: false }));
+  fz.get('/oauth/v2/keys', (req, res) => res.json({ keys: [jwk] }));
+  fz.post('/oauth/v2/token', (req, res) => {
+    lastVerifier = req.body.code_verifier;
+    if (req.body.client_id !== 'cid' || req.body.client_secret !== 'csecret') return res.status(400).json({ error: 'invalid_client' });
+    const claims = { iss: zs, aud: 'cid', sub: '9001', email: 'dev1@x.com', email_verified: true, nonce: next.nonce, ...next.claims };
+    res.json({ id_token: jwt.sign(claims, signWith, { algorithm: 'RS256', keyid: 'k1', expiresIn: 300 }) });
+  });
+  const fsrv = await new Promise((r) => { const s = fz.listen(0, '127.0.0.1', () => r(s)); });
+  const zs = `http://127.0.0.1:${fsrv.address().port}`;
+
+  assert.equal((await call('anon', 'GET', '/auth/options')).data.zoho, false);
+  Object.assign(process.env, { NODE_ENV: 'test', ZOHO_CLIENT_ID: 'cid', ZOHO_CLIENT_SECRET: 'csecret', ZOHO_ACCOUNTS_URL: zs,
+    ZOHO_TEST_SERVER: zs, ZOHO_REDIRECT_URI: 'http://app/api/auth/zoho/callback', ZOHO_ALLOWED_DOMAINS: 'x.com' });
+  assert.equal((await call('anon', 'GET', '/auth/options')).data.zoho, true);
+
+  // one browser round trip: start -> (Zoho) -> callback; returns where DeliverIQ sends the browser + its cookies
+  async function flow({ claims = {}, state, server = zs, nonce } = {}) {
+    const s = await fetch(`${base}/api/auth/zoho/start`, { redirect: 'manual' });
+    assert.equal(s.status, 302);
+    const loc = new URL(s.headers.get('location'));
+    assert.equal(loc.origin + loc.pathname, `${zs}/oauth/v2/auth`);
+    assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
+    assert.equal(loc.searchParams.get('scope'), 'openid email profile');
+    const flowCookie = s.headers.getSetCookie().find((c) => c.startsWith('diq_zoho=')).split(';')[0];
+    next = { nonce: nonce || loc.searchParams.get('nonce'), claims };
+    const q = new URLSearchParams({ code: 'c1', state: state || loc.searchParams.get('state'), location: 'in', 'accounts-server': server });
+    const cb = await fetch(`${base}/api/auth/zoho/callback?${q}`, { redirect: 'manual', headers: { Cookie: flowCookie } });
+    const sess = (cb.headers.getSetCookie().find((c) => c.startsWith('diq_session=')) || '').split(';')[0];
+    if (sess) assert.equal(crypto.createHash('sha256').update(lastVerifier).digest('base64url'), loc.searchParams.get('code_challenge'));
+    return { to: cb.headers.get('location'), sess };
+  }
+
+  // happy path: verified company email of an active user -> signed in, Zoho id linked, audit written
+  let r = await flow();
+  assert.equal(r.to, '/'); assert.ok(r.sess);
+  jars.zdev = r.sess;
+  let me = (await call('zdev', 'GET', '/auth/me')).data.user;
+  assert.equal(me.email, 'dev1@x.com'); assert.equal(me.signed_in_with, 'zoho'); assert.equal(me.zoho_linked, true);
+  assert.equal((await call('zdev', 'GET', '/projects')).status, 200);
+  const act = await db.read((c) => c.query("SELECT action FROM activity WHERE action = 'Signed in with Zoho'"));
+  assert.ok(act.length >= 1);
+
+  // refusals
+  assert.equal((await flow({ claims: { email: 'nobody@x.com' } })).to, '/?zerr=notuser');
+  assert.equal((await flow({ claims: { email: 'dev1@gmail.com' } })).to, '/?zerr=domain');
+  assert.equal((await flow({ claims: { email_verified: false } })).to, '/?zerr=unverified');
+  assert.equal((await flow({ claims: { sub: '7777' } })).to, '/?zerr=mismatch');               // linked to another Zoho id
+  assert.equal((await flow({ state: 'forged-state-value-000' })).to, '/?zerr=expired');
+  assert.equal((await flow({ server: 'https://evil.example.com' })).to, '/?zerr=zoho');        // untrusted accounts server
+  assert.equal((await flow({ nonce: 'wrong' })).to, '/?zerr=zoho');
+  assert.equal((await flow({ claims: { aud: 'someone-else' } })).to, '/?zerr=zoho');
+  signWith = other;
+  assert.equal((await flow()).to, '/?zerr=zoho');                                               // bad signature
+  signWith = privateKey;
+  const cbNoCookie = await fetch(`${base}/api/auth/zoho/callback?code=c&state=s`, { redirect: 'manual' });
+  assert.equal(cbNoCookie.headers.get('location'), '/?zerr=expired');
+
+  // inactive user refused; a user who must change password is not forced to when signed in with Zoho
+  await db.tx((c) => c.exec("UPDATE users SET is_active = 0 WHERE email = 'dev2@x.com'"));
+  assert.equal((await flow({ claims: { email: 'dev2@x.com', sub: '9002' } })).to, '/?zerr=inactive');
+  await db.tx((c) => c.exec("UPDATE users SET is_active = 1, must_change_pw = 1 WHERE email = 'dev2@x.com'"));
+  r = await flow({ claims: { email: 'dev2@x.com', sub: '9002' } });
+  jars.zdev2 = r.sess;
+  assert.equal((await call('zdev2', 'GET', '/auth/me')).data.user.must_change_pw, false);
+  assert.equal((await call('zdev2', 'GET', '/projects')).status, 200);
+
+  for (const k of ['NODE_ENV', 'ZOHO_CLIENT_ID', 'ZOHO_CLIENT_SECRET', 'ZOHO_ACCOUNTS_URL', 'ZOHO_TEST_SERVER', 'ZOHO_REDIRECT_URI', 'ZOHO_ALLOWED_DOMAINS']) delete process.env[k];
+  assert.equal((await fetch(`${base}/api/auth/zoho/start`, { redirect: 'manual' })).status, 404);
+  fsrv.close();
+});

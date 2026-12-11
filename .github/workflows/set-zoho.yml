@@ -1,0 +1,19 @@
+# One-time maintenance job: switch on "Sign in with Zoho". Run by hand from the Actions tab.
+# The client secret comes from repo Settings -> Secrets and variables -> Actions -> ZOHO_CLIENT_SECRET.
+name: Set Zoho sign-in (one-time)
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: deploy-jd-app
+  cancel-in-progress: false
+jobs:
+  zoho:
+    runs-on: [self-hosted, deliveriq]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write Zoho settings into deliveriq.env and reload DeliverIQ
+        env:
+          ZOHO_CLIENT_ID: 1000.LTR504F6AYZMEXVRZ1HTFS2YZK9YTF
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+        run: bash scripts/05_set_zoho.sh

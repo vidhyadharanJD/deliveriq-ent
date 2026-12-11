@@ -55,6 +55,12 @@ Login (email), forced first-login password change, People (roles, reporting mana
 Workflows (stage templates), Projects (MD pool / PM self-assign, automatic codes CLIENT-TEAM-PRJ-FY-SEQ, stages,
 status, PM reassignment, audit trail), Dashboard, Notifications. The full schema for every module is already created.
 
+**Sign in with Zoho** (OpenID Connect): button on the login page when `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` are set in
+`deliveriq.env`. Only verified `@prowessiq.com` Zoho accounts of active DeliverIQ users get in (HR still adds people and sets
+roles); the Zoho id is linked on first use (`users.zoho_id`). Password login stays as a fallback. Turn on/off: add/remove the
+ZOHO_* lines (one-time job "Set Zoho sign-in") and reload. Zoho client: api-console.zoho.in, redirect
+`http://140.245.203.251:8085/api/auth/zoho/callback`.
+
 **Colour themes** (top bar 🎨): ProwessIQ (default), Dark, Ocean, Forest, Royal. Each user's choice is saved
 (`users.theme`) and follows them to any device; "Company default" follows the theme MD/AMD/HR set for everyone
 (`app_settings.company_theme`, also used on the login page). New themes: add to `client/src/themes.js`,

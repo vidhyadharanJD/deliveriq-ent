@@ -7,8 +7,10 @@ const { HttpError, forbidden } = require('./util');
 
 const COOKIE = 'diq_session';
 
-function sign(user) {
-  return jwt.sign({ uid: user.id, pv: (user.password_hash || '').slice(-8) }, config.jwtSecret, { expiresIn: `${config.sessionHours}h` });
+function sign(user, via) {
+  const claims = { uid: user.id, pv: (user.password_hash || '').slice(-8) };
+  if (via) claims.via = via;              // 'zoho' = signed in with Zoho (no DeliverIQ password used)
+  return jwt.sign(claims, config.jwtSecret, { expiresIn: `${config.sessionHours}h` });
 }
 
 function setCookie(res, token) {
@@ -26,6 +28,7 @@ async function loadUser(req, res, next) {
     const u = await db.read((c) => c.one('SELECT * FROM users WHERE id = :id AND is_active = 1', { id: p.uid }));
     if (u && (u.password_hash || '').slice(-8) === p.pv) {
       delete u.password_hash;
+      if (p.via === 'zoho') { u.via = 'zoho'; u.must_change_pw = 0; }   // Zoho users are not forced to set a password
       req.user = u;
       req.user.teamIds = await db.read((c) => c.query('SELECT team_id FROM team_members WHERE user_id = :u', { u: u.id }))
         .then((r) => r.map((x) => x.team_id));

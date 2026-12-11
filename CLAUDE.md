@@ -80,6 +80,12 @@ AttendIQ depends on ATTENDIQ_EMPLOYEES_V and /api/sso/attendiq - do not rename.
   `ATTENDIQ_URL + "/sso#t=" + token`. Role EMP is sent as EMPLOYEE. Both env values empty = menu hidden, endpoint 404.
 - AttendIQ: repo vidhyadharanJD/attendiq, Node 7030, Nginx HTTPS 8087, schema ATTENDIQ.
 
+## Sign in with Zoho
+`server/src/routes/zoho.js` (OIDC: state+nonce+PKCE cookie `diq_zoho`, RS256 ID token checked against `{accounts-server}/oauth/v2/keys`,
+only accounts.zoho.* servers trusted). Access rule: verified email in ZOHO_ALLOWED_DOMAINS + existing active user; `users.zoho_id`
+bound on first login. Zoho sessions carry `via:'zoho'` and skip the forced password change. Secret only in deliveriq.env /
+GitHub Actions secret ZOHO_CLIENT_SECRET - never in Git or chat.
+
 ## Roadmap (not built yet in this version)
 Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
 Phase 4 leave & WFH · Phase 5 AI assistant (Ollama) + data migration from the Python DeliverIQ.

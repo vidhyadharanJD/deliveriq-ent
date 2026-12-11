@@ -29,6 +29,19 @@ module.exports = {
     const secret = String(env.ATTENDIQ_SSO_SECRET || '').trim();
     return url && /^[0-9a-fA-F]{64}$/.test(secret) ? { url, secret } : null;
   },
+  /* Sign in with Zoho. Client ID + secret empty = Zoho button hidden. Secret lives only in deliveriq.env. */
+  zoho() {
+    const clientId = String(env.ZOHO_CLIENT_ID || '').trim();
+    const clientSecret = String(env.ZOHO_CLIENT_SECRET || '').trim();
+    if (!clientId || !clientSecret) return null;
+    return {
+      clientId, clientSecret,
+      redirectUri: String(env.ZOHO_REDIRECT_URI || 'http://140.245.203.251:8085/api/auth/zoho/callback').trim(),
+      startServer: String(env.ZOHO_ACCOUNTS_URL || 'https://accounts.zoho.com').trim().replace(/\/+$/, ''),
+      domains: String(env.ZOHO_ALLOWED_DOMAINS || 'prowessiq.com').toLowerCase().split(',').map((d) => d.trim()).filter(Boolean),
+      testServer: env.NODE_ENV === 'test' ? String(env.ZOHO_TEST_SERVER || '') : '',   // API tests only
+    };
+  },
   llm: {
     url: (env.LLM_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
     model: env.LLM_MODEL || 'qwen2.5:3b',
