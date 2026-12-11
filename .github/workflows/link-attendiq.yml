@@ -1,0 +1,15 @@
+# One-time maintenance job: link DeliverIQ to AttendIQ (Attendance menu). Run by hand from the Actions tab.
+name: Link AttendIQ (one-time)
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: deploy-jd-app
+  cancel-in-progress: false
+jobs:
+  link:
+    runs-on: [self-hosted, deliveriq]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Copy the SSO secret from AttendIQ, add the URL, reload DeliverIQ
+        run: bash scripts/04_link_attendiq.sh
