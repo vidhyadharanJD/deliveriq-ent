@@ -12,5 +12,7 @@ jobs:
           B=/u01/reactJS/deliveriq
           echo "VERSION: $(cat $B/app/VERSION 2>/dev/null)"
           pm2 jlist 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{for(const p of JSON.parse(s))console.log(p.name,p.pm2_env.status,'restarts='+p.pm2_env.restart_time)})" || true
-          echo "----- last 80 lines of app.err.log -----"
-          tail -n 80 $B/logs/app.err.log 2>/dev/null | sed -E 's/(PASSWORD|SECRET|password_hash)[^ ]*/\1=<hidden>/Ig' || echo "(no error log)"
+          hide() { sed -E 's/(PASSWORD|SECRET|password_hash)[^ ]*/\1=<hidden>/Ig'; }
+          echo "----- log files -----"; ls -la $B/logs/ 2>&1
+          for f in $B/logs/*.log; do echo "----- last 60 lines: $f -----"; tail -n 60 "$f" | hide; done
+          echo "----- pm2 logs deliveriq (errors) -----"; pm2 logs deliveriq --err --lines 60 --nostream 2>&1 | hide
