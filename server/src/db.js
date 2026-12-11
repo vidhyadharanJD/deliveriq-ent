@@ -91,7 +91,8 @@ class Conn {
       const { st, binds: b } = liteRun(sql, binds);
       return st.all(b).map(lowerRow);
     }
-    const r = await this.c.execute(sql, oraBinds(sql, binds));
+    const q = prepOra(sql, binds);
+    const r = await this.c.execute(q.sql, q.binds);
     return (r.rows || []).map(lowerRow);
   }
 
@@ -106,7 +107,8 @@ class Conn {
       const r = st.run(b);
       return { rowsAffected: Number(r.changes) };
     }
-    const r = await this.c.execute(sql, oraBinds(sql, binds));
+    const q = prepOra(sql, binds);
+    const r = await this.c.execute(q.sql, q.binds);
     return { rowsAffected: r.rowsAffected || 0 };
   }
 
@@ -119,8 +121,9 @@ class Conn {
       return Number(st.run(b).lastInsertRowid);
     }
     const oracledb = require('oracledb');
-    const r = await this.c.execute(`${sql} RETURNING id INTO :new_id`,
-      { ...oraBinds(sql, values), new_id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER } });
+    const q = prepOra(sql, values);
+    const r = await this.c.execute(`${q.sql} RETURNING id INTO :new_id`,
+      { ...q.binds, new_id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER } });
     return r.outBinds.new_id[0];
   }
 
@@ -129,6 +132,24 @@ class Conn {
 }
 
 /* Oracle complains about binds that are not used in the statement: keep only referenced names. */
+/* Oracle reserved words cannot be bind names (ORA-01745), e.g. :uid, :user, :date, :level, :size.
+   prepOra() renames such binds to :b_<name> in the SQL (outside quoted strings) and in the values, so code
+   written and tested on SQLite cannot fail on Oracle this way. */
+const ORA_RESERVED = new Set(('access add all alter and any as asc audit between by char check cluster column comment compress '
+  + 'connect create current date decimal default delete desc distinct drop else exclusive exists file float for from grant '
+  + 'group having identified immediate in increment index initial insert integer intersect into is level like lock long '
+  + 'maxextents minus mlslabel mode modify noaudit nocompress not nowait null number of offline on online option or order '
+  + 'pctfree prior privileges public raw rename resource revoke row rowid rownum rows select session set share size smallint '
+  + 'start successful synonym sysdate table then to trigger uid union unique update user validate values varchar varchar2 '
+  + 'view whenever where with').split(' '));
+function prepOra(sql, binds) {
+  const parts = sql.split(/('(?:[^']|'')*')/);          // odd indexes = quoted string literals, left untouched
+  const fixed = parts.map((s, i) => (i % 2 ? s : s.replace(/:(\w+)/g, (m, n) => (ORA_RESERVED.has(n.toLowerCase()) ? `:b_${n}` : m)))).join('');
+  const b = {};
+  for (const [k, v] of Object.entries(binds || {})) b[ORA_RESERVED.has(k.toLowerCase()) ? `b_${k}` : k] = v;
+  return { sql: fixed, binds: oraBinds(fixed, b) };
+}
+
 function oraBinds(sql, binds) {
   const names = new Set((sql.replace(/'[^']*'/g, '').match(/:(\w+)/g) || []).map((s) => s.slice(1)));
   const o = {};
@@ -168,4 +189,4 @@ function inList(prefix, values) {
   return { sql: vals.map((_, i) => ':' + prefix + i).join(', '), binds };
 }
 
-module.exports = { init, close, tx, read, inList, fmtTs, walletOpts, get driver() { return driver; } };
+module.exports = { init, close, tx, read, inList, fmtTs, walletOpts, prepOra, get driver() { return driver; } };

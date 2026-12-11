@@ -261,3 +261,19 @@ test('Sign in with Zoho: full OIDC flow and every refusal', async () => {
   assert.equal((await fetch(`${base}/api/auth/zoho/start`, { redirect: 'manual' })).status, 404);
   fsrv.close();
 });
+
+test('Oracle safety: reserved words used as bind names are renamed (ORA-01745)', () => {
+  const q = db.prepOra("INSERT INTO activity (user_id, action, at_x) VALUES (:uid, :action, ':uid stays in text') WHERE a = :user AND b = :size", { uid: 5, action: 'x', user: 'u', size: 2 });
+  assert.equal(q.sql, "INSERT INTO activity (user_id, action, at_x) VALUES (:b_uid, :action, ':uid stays in text') WHERE a = :b_user AND b = :b_size");
+  assert.deepEqual(q.binds, { b_uid: 5, action: 'x', b_user: 'u', b_size: 2 });
+  // every SQL bind name in the code base must be safe on Oracle (prepOra fixes them, this keeps the source clean too)
+  const fs = require('fs'); const path = require('path');
+  const files = ['src/util.js', 'src/auth.js', ...fs.readdirSync(path.join(__dirname, '../src/routes')).map((f) => `src/routes/${f}`)];
+  const reserved = ['uid', 'user', 'date', 'level', 'size', 'desc', 'start', 'comment', 'file', 'mode', 'session', 'number', 'order', 'group', 'table', 'view', 'row', 'rows', 'option', 'access', 'resource', 'public', 'successful', 'share', 'lock', 'long', 'raw', 'set', 'to', 'in', 'is', 'of', 'on', 'or'];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    for (const m of src.matchAll(/(?:VALUES|WHERE|SET|AND|OR|=|,|\()\s*[^'`]*?:([a-z_]+)\b/gi)) {
+      assert.ok(!reserved.includes(m[1].toLowerCase()), `${f} uses Oracle reserved bind :${m[1]}`);
+    }
+  }
+});

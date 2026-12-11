@@ -39,8 +39,8 @@ async function companyTheme(c) {
 
 async function log(c, user, entityType, entityId, action, details) {
   await c.exec(`INSERT INTO activity (entity_type, entity_id, user_id, action, details, created_at)
-                VALUES (:et, :eid, :uid, :action, :details, :at)`,
-  { et: entityType, eid: entityId, uid: user ? user.id : null, action: action.slice(0, 200), details: details ? String(details).slice(0, 4000) : null, at: now() });
+                VALUES (:et, :eid, :usr, :action, :details, :at)`,
+  { et: entityType, eid: entityId, usr: user ? user.id : null, action: action.slice(0, 200), details: details ? String(details).slice(0, 4000) : null, at: now() });
 }
 
 async function notify(c, user, userIds, message, link) {

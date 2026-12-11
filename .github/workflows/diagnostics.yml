@@ -16,3 +16,13 @@ jobs:
           echo "----- log files -----"; ls -la $B/logs/ 2>&1
           for f in $B/logs/*.log; do echo "----- last 60 lines: $f -----"; tail -n 60 "$f" | hide; done
           echo "----- pm2 logs deliveriq (errors) -----"; pm2 logs deliveriq --err --lines 60 --nostream 2>&1 | hide
+      - name: Oracle write check (audit insert, rolled back - leaves no data)
+        run: |
+          B=/u01/reactJS/deliveriq
+          set -a; . $B/deliveriq.env; set +a
+          cd $B/app/server && node -e "
+            const db=require('./src/db'); const U=require('./src/util');
+            (async()=>{ await db.init();
+              try { await db.tx(async c=>{ await U.log(c,{id:null},'diag',0,'write check'); throw new Error('ROLLBACK-OK'); }); }
+              catch(e){ if(e.message!=='ROLLBACK-OK'){ console.log('WRITE CHECK FAILED:', e.message); process.exitCode=1; } else console.log('WRITE CHECK OK: audit insert works on Oracle (rolled back)'); }
+              await db.close(); })();" 2>&1 | grep -v ExperimentalWarning
