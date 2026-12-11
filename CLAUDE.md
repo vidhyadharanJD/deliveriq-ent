@@ -72,6 +72,14 @@ Local run against SQLite: `cd server && DB_DRIVER=sqlite SQLITE_FILE=/tmp/diq.db
 3. Tests added to server/test for the new API behaviour; `npm test` passes; client builds without errors.
 4. README "What is in" section updated. Deploy = push to `main` (only after the user said "go ahead").
 
+## Links to other apps (do not break)
+AttendIQ depends on ATTENDIQ_EMPLOYEES_V and /api/sso/attendiq - do not rename.
+- Views live in `server/src/views.js` (ATTENDIQ_EMPLOYEES_V); `setup.js ddl` creates/replaces them on every
+  deploy. AttendIQ's installer grants SELECT on it to its schema ATTENDIQ. Keep the column names and meanings.
+- `server/src/routes/sso.js` builds the one-time `aiq1.` HMAC-SHA256 token (60 s) from `ATTENDIQ_SSO_SECRET`; the URL is
+  `ATTENDIQ_URL + "/sso#t=" + token`. Role EMP is sent as EMPLOYEE. Both env values empty = menu hidden, endpoint 404.
+- AttendIQ: repo vidhyadharanJD/attendiq, Node 7030, Nginx HTTPS 8087, schema ATTENDIQ.
+
 ## Roadmap (not built yet in this version)
 Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
 Phase 4 leave & WFH · Phase 5 AI assistant (Ollama) + data migration from the Python DeliverIQ.

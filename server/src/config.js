@@ -22,6 +22,13 @@ module.exports = {
     poolMax: Number(env.DB_POOL_MAX || 10),
     sqliteFile: env.SQLITE_FILE,
   },
+  /* AttendIQ (face attendance app) single sign-on. Read on every call so a pm2 reload picks up env changes.
+     Both values empty / invalid = the Attendance menu is hidden and /api/sso/attendiq answers 404. */
+  attendiq() {
+    const url = String(env.ATTENDIQ_URL || '').trim().replace(/\/+$/, '');
+    const secret = String(env.ATTENDIQ_SSO_SECRET || '').trim();
+    return url && /^[0-9a-fA-F]{64}$/.test(secret) ? { url, secret } : null;
+  },
   llm: {
     url: (env.LLM_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
     model: env.LLM_MODEL || 'qwen2.5:3b',

@@ -117,6 +117,16 @@ async function ddl() {
   });
   console.log(`Schema objects checked/created: ${n}/${stmts.length}`);
   await addMissingColumns();
+  await createViews();
+}
+
+/* Views from src/views.js (CREATE OR REPLACE = re-runnable). */
+async function createViews() {
+  const views = require('../src/views');
+  for (const v of views) {
+    try { await db.read((c) => c.exec(v.sql)); } catch (e) { throw new Error(`${e.message}\n  while creating view ${v.name}`); }
+  }
+  console.log(`Views created/replaced: ${views.map((v) => v.name.toUpperCase()).join(', ')}`);
 }
 
 /* Columns added to schema.js after a table already exists: CREATE TABLE IF NOT EXISTS won't add them, so

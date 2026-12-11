@@ -15,6 +15,7 @@ async function profile(c, u) {
     department: u.department, phone: u.phone, employee_code: u.employee_code, must_change_pw: !!u.must_change_pw,
     last_login: u.last_login, teams, reporting_manager: rm, has_reportees: Number(reportees.n) > 0,
     theme: u.theme || null, company_theme: await companyTheme(c),
+    attendiq: Boolean(require('../config').attendiq()),     // show the Attendance menu
   };
 }
 

@@ -147,3 +147,37 @@ test('colour themes: personal choice, company default, permissions', async () =>
   const act = await db.read((c) => c.query("SELECT action FROM activity WHERE entity_type = 'settings'"));
   assert.ok(act.some((a) => a.action === 'Company theme set to forest'));
 });
+
+test('AttendIQ single sign-on: token format, roles, not configured, anonymous', async () => {
+  const crypto = require('crypto');
+  const secret = crypto.randomBytes(32).toString('hex');
+  delete process.env.ATTENDIQ_URL; delete process.env.ATTENDIQ_SSO_SECRET;
+  await login('dev', 'dev1@x.com');
+  assert.equal((await call('dev', 'GET', '/auth/me')).data.user.attendiq, false);            // menu hidden
+  assert.equal((await call('dev', 'POST', '/sso/attendiq')).status, 404);                     // not configured
+  process.env.ATTENDIQ_URL = 'https://140.245.203.251:8087/';
+  process.env.ATTENDIQ_SSO_SECRET = 'not-hex';
+  assert.equal((await call('dev', 'POST', '/sso/attendiq')).status, 404);                     // bad secret = off
+  process.env.ATTENDIQ_SSO_SECRET = secret;
+  assert.equal((await call('dev', 'GET', '/auth/me')).data.user.attendiq, true);
+  assert.equal((await call('anon', 'POST', '/sso/attendiq')).status, 401);                    // not signed in
+  const r = await call('dev', 'POST', '/sso/attendiq');
+  assert.equal(r.status, 200);
+  assert.ok(r.data.url.startsWith('https://140.245.203.251:8087/sso#t=aiq1.'));
+  const token = r.data.url.split('#t=')[1];
+  const [pfx, b64, sig] = token.split('.');
+  assert.equal(pfx, 'aiq1');
+  const want = crypto.createHmac('sha256', Buffer.from(secret, 'hex')).update(`aiq1.${b64}`).digest('base64url');
+  assert.equal(sig, want);                                                                     // signature verifies
+  const p = JSON.parse(Buffer.from(b64, 'base64url').toString());
+  const me = (await call('dev', 'GET', '/auth/me')).data.user;
+  assert.equal(p.sub, me.id); assert.equal(p.email, 'dev1@x.com'); assert.equal(p.role, 'EMPLOYEE');
+  assert.equal(p.exp - p.iat, 60); assert.equal(p.nonce.length, 24);
+  await login('md', 'md@x.com');
+  const pm = JSON.parse(Buffer.from((await call('md', 'POST', '/sso/attendiq')).data.url.split('#t=')[1].split('.')[1], 'base64url'));
+  assert.equal(pm.role, 'MD');
+  assert.equal((await call('dev', 'POST', '/sso/attendiq')).status, 200);
+  const r2 = await call('dev', 'POST', '/sso/attendiq');
+  assert.notEqual(r2.data.url, r.data.url);                                                    // new nonce each time
+  delete process.env.ATTENDIQ_URL; delete process.env.ATTENDIQ_SSO_SECRET;
+});

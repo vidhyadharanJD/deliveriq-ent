@@ -97,6 +97,15 @@ export default function Layout({ user, onLogout, onUserChanged }) {
   useEffect(() => setSide(false), [loc.pathname]);
   useEffect(() => { if (user.must_change_pw && loc.pathname !== '/profile') nav('/profile'); }, [user, loc.pathname, nav]);
   const r = user.role;
+  const toast = useToast();
+  const openAttendance = async () => {            // AttendIQ (face attendance) with the same login
+    const w = window.open('', '_blank');           // open first, inside the click, so popup blockers allow it
+    if (w) w.opener = null;
+    try {
+      const r = await api.post('/sso/attendiq');
+      if (w) w.location = r.url; else window.location.href = r.url;
+    } catch (x) { if (w) w.close(); toast(x.message, 'danger'); }
+  };
   const L = ({ to, icon, children, end }) => <NavLink to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}><Icon n={icon} /> {children}</NavLink>;
   return <div className="shell">
     <aside className={`sidebar ${side ? 'open' : ''}`}>
@@ -107,6 +116,7 @@ export default function Layout({ user, onLogout, onUserChanged }) {
         <L to="/" icon="home" end>Dashboard</L>
         <L to="/projects" icon="briefcase" end>Projects</L>
         {['PM', 'MD', 'AMD'].includes(r) && <L to="/projects/pool" icon="layers">Project Pool</L>}
+        {user.attendiq && <a href="#attendance" onClick={(e) => { e.preventDefault(); openAttendance(); }} title="Opens AttendIQ in a new tab"><Icon n="clock" /> Attendance</a>}
         <div className="sec">Organisation</div>
         <L to="/clients" icon="building">Clients</L>
         <L to="/teams" icon="users">Teams</L>

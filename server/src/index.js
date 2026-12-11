@@ -26,6 +26,7 @@ function createApp() {
   api.use(A.requireUser);
   api.use(require('./routes/people'));
   api.use(require('./routes/projects'));
+  api.use(require('./routes/sso'));
   api.use((req, res) => res.status(404).json({ error: 'Unknown API endpoint.' }));
   app.use('/api', api);
 
