@@ -26,3 +26,9 @@ jobs:
               try { await db.tx(async c=>{ await U.log(c,{id:null},'diag',0,'write check'); throw new Error('ROLLBACK-OK'); }); }
               catch(e){ if(e.message!=='ROLLBACK-OK'){ console.log('WRITE CHECK FAILED:', e.message); process.exitCode=1; } else console.log('WRITE CHECK OK: audit insert works on Oracle (rolled back)'); }
               await db.close(); })();" 2>&1 | grep -v ExperimentalWarning
+      - name: Which address answers on port 8085 (http or https)
+        run: |
+          echo "http  :8085 -> $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8085/api/health || true)"
+          echo "https :8085 -> $(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://127.0.0.1:8085/api/health || true)"
+          grep -nE 'listen|ssl_certificate ' /etc/nginx/conf.d/deliveriq.conf 2>/dev/null | head -8 || true
+
