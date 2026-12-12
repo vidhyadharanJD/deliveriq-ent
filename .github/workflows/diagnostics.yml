@@ -23,8 +23,15 @@ jobs:
           cd $B/app/server && node -e "
             const db=require('./src/db'); const U=require('./src/util');
             (async()=>{ await db.init();
-              try { await db.tx(async c=>{ await U.log(c,{id:null},'diag',0,'write check'); throw new Error('ROLLBACK-OK'); }); }
-              catch(e){ if(e.message!=='ROLLBACK-OK'){ console.log('WRITE CHECK FAILED:', e.message); process.exitCode=1; } else console.log('WRITE CHECK OK: audit insert works on Oracle (rolled back)'); }
+              try { await db.tx(async c=>{ await U.log(c,{id:null},'diag',0,'write check');
+                  const u = await c.one('SELECT id FROM users FETCH FIRST 1 ROWS ONLY');
+                  const t = await c.insert('teams', { name: 'zz-diag-'+Date.now(), code: 'ZZD', team_type: 'Development', is_active: 1, created_at: new Date() });
+                  if (u) await c.insert('team_members', { team_id: t, user_id: u.id, added_at: new Date() });
+                  const r = await c.insert('chat_rooms', { kind: 'GROUP', name: 'zz-diag', created_at: new Date() });
+                  if (u) await c.insert('chat_members', { room_id: r, user_id: u.id, member_role: 'ADMIN', joined_at: new Date(), last_read_id: 0 });
+                  if (u) await c.insert('chat_messages', { room_id: r, user_id: u.id, body: 'diag', created_at: new Date(), is_deleted: 0 });
+                  throw new Error('ROLLBACK-OK'); }); }
+              catch(e){ if(e.message!=='ROLLBACK-OK'){ console.log('WRITE CHECK FAILED:', e.message); process.exitCode=1; } else console.log('WRITE CHECK OK: audit, team + member, chat room + member + message all work on Oracle (rolled back)'); }
               await db.close(); })();" 2>&1 | grep -v ExperimentalWarning
       - name: Which address answers on port 8085 (http or https)
         run: |

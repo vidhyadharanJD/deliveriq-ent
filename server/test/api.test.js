@@ -563,3 +563,8 @@ test('Chat: direct messages, groups (MD/AMD/PM only), project groups follow the 
   assert.equal((await call('dev', 'GET', '/chat/search?q=rate api')).data.length, 1);
   assert.equal((await call('md', 'GET', '/chat/search?q=rate api')).data.length, 0);
 });
+
+test('Oracle safety: tables without an id column never use RETURNING id (ORA-00904)', () => {
+  for (const t of ['team_members', 'chat_members', 'leave_quota', 'app_settings', 'checklist_run_items']) assert.equal(db.hasIdColumn(t), false, t);
+  for (const t of ['users', 'chat_rooms', 'chat_messages', 'tasks', 'timesheet_entries']) assert.equal(db.hasIdColumn(t), true, t);
+});

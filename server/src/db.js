@@ -120,8 +120,9 @@ class Conn {
       const { st, binds: b } = liteRun(sql, values);
       return Number(st.run(b).lastInsertRowid);
     }
-    const oracledb = require('oracledb');
     const q = prepOra(sql, values);
+    if (!hasIdColumn(table)) { await this.c.execute(q.sql, q.binds); return null; }   // membership tables (composite key): nothing to return
+    const oracledb = require('oracledb');
     const r = await this.c.execute(`${q.sql} RETURNING id INTO :new_id`,
       { ...q.binds, new_id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER } });
     return r.outBinds.new_id[0];
@@ -142,6 +143,12 @@ const ORA_RESERVED = new Set(('access add all alter and any as asc audit between
   + 'pctfree prior privileges public raw rename resource revoke row rowid rownum rows select session set share size smallint '
   + 'start successful synonym sysdate table then to trigger uid union unique update user validate values varchar varchar2 '
   + 'view whenever where with').split(' '));
+/* Only tables with an identity 'id' column can use RETURNING id (team_members, chat_members, leave_quota... have none: ORA-00904). */
+function hasIdColumn(table) {
+  const t = require('./schema').TABLES[table];
+  return !t || t.id === 'id';
+}
+
 function prepOra(sql, binds) {
   const parts = sql.split(/('(?:[^']|'')*')/);          // odd indexes = quoted string literals, left untouched
   const fixed = parts.map((s, i) => (i % 2 ? s : s.replace(/:(\w+)/g, (m, n) => (ORA_RESERVED.has(n.toLowerCase()) ? `:b_${n}` : m)))).join('');
@@ -189,4 +196,4 @@ function inList(prefix, values) {
   return { sql: vals.map((_, i) => ':' + prefix + i).join(', '), binds };
 }
 
-module.exports = { init, close, tx, read, inList, fmtTs, walletOpts, prepOra, get driver() { return driver; } };
+module.exports = { init, close, tx, read, inList, fmtTs, walletOpts, prepOra, hasIdColumn, get driver() { return driver; } };
