@@ -106,17 +106,21 @@ function ddlStatements() {
 async function ddl() {
   if (config.db.driver === 'sqlite') { console.log('SQLite: tables are created automatically - nothing to do.'); return; }
   const stmts = ddlStatements();
+  // order matters on an existing database: 1) tables, 2) new columns on old tables, 3) indexes (may use those new columns)
+  const isTable = (st) => /^\s*CREATE\s+TABLE/i.test(st);
   let n = 0;
-  await db.read(async (c) => {
-    for (const st of stmts) {
+  const run = (list) => db.read(async (c) => {
+    for (const st of list) {
       try { await c.exec(st); n += 1; } catch (e) {
         if (e.errorNum === 955 || e.errorNum === 1408) continue;   // already exists
         throw new Error(`${e.message}\n  while running: ${st.slice(0, 120)}…`);
       }
     }
   });
-  console.log(`Schema objects checked/created: ${n}/${stmts.length}`);
+  await run(stmts.filter(isTable));
   await addMissingColumns();
+  await run(stmts.filter((st) => !isTable(st)));
+  console.log(`Schema objects checked/created: ${n}/${stmts.length}`);
   await createViews();
 }
 
