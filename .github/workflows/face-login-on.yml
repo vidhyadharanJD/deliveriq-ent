@@ -13,3 +13,5 @@ jobs:
       - uses: actions/checkout@v5
       - name: Link AttendIQ back to DeliverIQ and switch the button on
         run: bash scripts/06_face_login_on.sh
+      - name: Correct AttendIQ DELIVERIQ_URL (http, port 8085)
+        run: bash scripts/07_fix_attendiq_deliveriq_url.sh
