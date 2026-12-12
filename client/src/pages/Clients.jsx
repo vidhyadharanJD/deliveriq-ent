@@ -1,3 +1,4 @@
+import { Divisions } from './Work';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
@@ -73,6 +74,7 @@ export function ClientView() {
             <td>{p.pm_name || '—'}</td><td><Badge map={PROJECT_STATUS} v={p.status} /></td><td><Due d={p.target_date} /></td></tr>)
             : <tr><td colSpan={4}><Empty icon="briefcase">No projects for this client yet.</Empty></td></tr>}</tbody></table></div>
       <div className="stack">
+        <Divisions clientId={c.id} canEdit={isExec(user)} />
         <div className="card"><div className="card-h"><h3>Contact</h3></div><div className="card-b"><dl className="kv" style={{ gridTemplateColumns: '80px 1fr' }}>
           <dt>Person</dt><dd>{c.contact_name || '—'}</dd><dt>Email</dt><dd>{c.contact_email || '—'}</dd><dt>Phone</dt><dd>{c.contact_phone || '—'}</dd>
           <dt>Address</dt><dd className="rich">{c.address || '—'}</dd></dl></div></div>

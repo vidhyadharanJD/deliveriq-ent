@@ -24,6 +24,11 @@ T.clients = {
   id: 'id', code: 's:12|nn uq', name: 's:200|nn', industry: 's:100', contact_name: 's:150', contact_email: 's:200',
   contact_phone: 's:40', address: 's:1000', description: 'text', is_active: 'bool|nn d=1', created_by: 'int', created_at: 'ts|nn',
 };
+/* Divisions of a client (e.g. Titan: Jewellery, Watches). Reports work per division or for the whole client. */
+T.client_divisions = {
+  id: 'id', client_id: 'fk:clients|nn del=cascade', name: 's:120|nn', code: 's:12', is_active: 'bool|nn d=1', created_at: 'ts|nn',
+  _uq: [['client_id', 'name']],
+};
 T.teams = {
   id: 'id', name: 's:150|nn uq', code: 's:3', team_type: 's:50|nn d=Development', description: 's:2000',
   manager_id: 'fk:users|del=null', is_active: 'bool|nn d=1', created_by: 'int', created_at: 'ts|nn',
@@ -47,6 +52,7 @@ T.projects = {
   start_date: 'day', target_date: 'day',
   status: "s:12|nn d=OPEN ck=status IN ('OPEN','ACTIVE','ON_HOLD','COMPLETED','CANCELLED')",
   pm_id: 'fk:users|del=null', workflow_id: 'fk:workflows|del=null', created_by: 'int', created_at: 'ts|nn', updated_at: 'ts|nn',
+  division_id: 'fk:client_divisions|del=null',      // optional division of the client
 };
 T.project_stages = {
   id: 'id', project_id: 'fk:projects|nn del=cascade', seq: 'int|nn', name: 's:120|nn', description: 's:1000',
@@ -144,7 +150,20 @@ T.leave_requests = {
   approver_id: 'fk:users|del=null', decided_by: 'fk:users|del=null', decided_at: 'ts', decision_note: 's:1000', created_at: 'ts|nn',
 };
 
+/* Daily timesheet: hours per task per day (today / yesterday / last working day are editable). */
+T.timesheet_entries = {
+  id: 'id', user_id: 'fk:users|nn del=cascade', work_date: 'day|nn', project_id: 'fk:projects|nn del=cascade',
+  task_id: 'fk:tasks|del=null', hours: 'num|nn', note: 's:1000', created_at: 'ts|nn', updated_at: 'ts|nn',
+};
+/* One row per reminder / escalation sent - the unique key stops duplicates (2 app processes, re-runs). */
+T.timesheet_alerts = {
+  id: 'id', user_id: 'fk:users|nn del=cascade', work_date: 'day|nn', kind: 's:10|nn', sent_at: 'ts|nn',
+  _uq: [['user_id', 'work_date', 'kind']],
+};
+
 const INDEXES = [
+  ['timesheet_entries', ['user_id', 'work_date']], ['timesheet_entries', ['project_id', 'work_date']], ['timesheet_entries', ['task_id']],
+  ['client_divisions', ['client_id']], ['projects', ['division_id']],
   ['tasks', ['project_id']], ['tasks', ['assignee_id', 'status']], ['tasks', ['team_id', 'status']], ['tasks', ['module_id']],
   ['task_stages', ['task_id', 'seq']], ['task_stage_log', ['task_id']], ['task_stage_log', ['assignee_id', 'completed_at']],
   ['activity', ['entity_type', 'entity_id']], ['comments', ['entity_type', 'entity_id']], ['documents', ['entity_type', 'entity_id']],

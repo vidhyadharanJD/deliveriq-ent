@@ -27,6 +27,7 @@ function createApp() {
   api.use(require('./routes/bulk'));          // bulk user upload (Excel)
   api.use(require('./routes/people'));
   api.use(require('./routes/projects'));
+  api.use(require('./routes/work').router);      // divisions, tasks, timesheet, reports
   api.use(require('./routes/sso'));
   api.use((req, res) => res.status(404).json({ error: 'Unknown API endpoint.' }));
   app.use('/api', api);
@@ -55,6 +56,7 @@ if (require.main === module) {
     await db.init();
     const app = createApp();
     const server = app.listen(config.port, config.host, () => console.log(`DeliverIQ API listening on ${config.host}:${config.port} (db: ${db.driver})`));
+    require('./jobs').start();                 // timesheet reminders / escalations (instance 0 only)
     const stop = async () => { server.close(); await db.close(); process.exit(0); };
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
   })().catch((e) => { console.error('Startup failed:', e.message); process.exit(1); });

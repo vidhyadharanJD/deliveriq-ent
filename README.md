@@ -55,6 +55,13 @@ Login (email), forced first-login password change, People (roles, reporting mana
 Workflows (stage templates), Projects (MD pool / PM self-assign, automatic codes CLIENT-TEAM-PRJ-FY-SEQ, stages,
 status, PM reassignment, audit trail), Dashboard, Notifications. The full schema for every module is already created.
 
+**Tasks, daily timesheet, divisions, reports**: the PM adds tasks on a project's Tasks tab and assigns them; people see them in
+My Work and record hours per task in Timesheet (today, yesterday and the last working day; 0.25-16 h per task). Monday-Friday
+(India time, holidays skipped; Saturday optional, never chased): 5:30 PM reminder if today is empty, 10:00 next working day the
+reporting manager is told. Clients can have divisions (e.g. Titan: Jewellery, Watches); each project can belong to one.
+Reports (MD/AMD/HR all, PM own projects, employee own hours): by person, project, client & division, task, detail and
+timesheet compliance, with Excel download.
+
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
 Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;

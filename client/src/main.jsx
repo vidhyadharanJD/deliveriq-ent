@@ -16,6 +16,7 @@ import { TeamList, TeamForm } from './pages/Teams';
 import { PeopleList, PersonForm } from './pages/People';
 import BulkPeople from './pages/BulkPeople';
 import FaceCallback from './pages/FaceCallback';
+import { MyWork, Timesheet, Reports } from './pages/Work';
 import { WorkflowList, WorkflowForm } from './pages/Workflows';
 import { Profile, Notifications, NotFound } from './pages/Misc';
 
@@ -61,6 +62,9 @@ function App() {
         <Route path="workflows" element={<WorkflowList />} />
         <Route path="workflows/new" element={<WorkflowForm />} />
         <Route path="workflows/:id/edit" element={<WorkflowForm />} />
+        <Route path="my-work" element={<MyWork />} />
+        <Route path="timesheet" element={<Timesheet />} />
+        <Route path="reports" element={<Reports />} />
         <Route path="profile" element={<Profile />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="login" element={<Navigate to="/" replace />} />

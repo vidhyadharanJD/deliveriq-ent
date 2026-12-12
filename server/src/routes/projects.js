@@ -79,8 +79,8 @@ router.put('/workflows/:id', A.roles('MD', 'AMD', 'HR', 'PM'), h(saveWorkflow));
 
 /* ------------------------------------------------------------ projects */
 const PROJECT_SELECT = `SELECT p.*, c.name AS client_name, c.code AS client_code, u.name AS pm_name, w.name AS workflow_name,
-       cb.name AS created_by_name, tm.name AS team_name, tm.code AS team_code
-  FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN users u ON u.id = p.pm_id
+       cb.name AS created_by_name, tm.name AS team_name, tm.code AS team_code, dv.name AS division_name
+  FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN client_divisions dv ON dv.id = p.division_id LEFT JOIN users u ON u.id = p.pm_id
   LEFT JOIN workflows w ON w.id = p.workflow_id LEFT JOIN users cb ON cb.id = p.created_by LEFT JOIN teams tm ON tm.id = p.team_id`;
 
 async function getProject(c, id) {
@@ -98,6 +98,15 @@ async function canView(c, u, p) {
                          OR EXISTS (SELECT 1 FROM task_stage_log l WHERE l.task_id = k.id AND l.assignee_id = :u)) FETCH FIRST 1 ROWS ONLY`,
   { p: p.id, u: u.id, ...t.binds });
   return !!r;
+}
+
+/* A division must belong to the project's client (and be active when newly chosen). */
+async function checkDivision(c, clientId, divisionId, current) {
+  if (!divisionId) return null;
+  const d = await c.one('SELECT id, client_id, is_active FROM client_divisions WHERE id = :id', { id: divisionId });
+  if (!d || d.client_id !== clientId) throw bad('That division does not belong to the selected client.');
+  if (!Number(d.is_active) && d.id !== current) throw bad('That division is inactive.');
+  return d.id;
 }
 
 async function progress(c, ids) {
@@ -127,6 +136,7 @@ router.get('/projects', h(async (req, res) => {
     }
     if (req.query.status) { where.push('p.status = :st'); binds.st = req.query.status; }
     if (int(req.query.client)) { where.push('p.client_id = :cl'); binds.cl = int(req.query.client); }
+    if (int(req.query.division)) { where.push('p.division_id = :dvn'); binds.dvn = int(req.query.division); }
     if (req.query.q) { where.push('(LOWER(p.name) LIKE :q OR LOWER(p.code) LIKE :q OR LOWER(c.name) LIKE :q)'); binds.q = `%${String(req.query.q).toLowerCase()}%`; }
     if (req.query.pool) where.push("p.status = 'OPEN' AND p.pm_id IS NULL");
     const rows = await c.query(`${PROJECT_SELECT} WHERE ${where.join(' AND ')}
@@ -190,9 +200,10 @@ router.post('/projects', A.roles('MD', 'AMD', 'PM'), h(async (req, res) => {
   if (startDate && targetDate && targetDate < startDate) throw bad('Target date cannot be before start date.');
   const out = await db.tx(async (c) => {
     if (pmId && !(await c.one("SELECT id FROM users WHERE id = :id AND role_code IN ('PM','MD','AMD') AND is_active = 1", { id: pmId }))) throw bad('Invalid project manager.');
+    const divisionId = await checkDivision(c, clientId, int(b.division_id));
     const code = await U.nextProjectCode(c, clientId, teamId, name, startDate);
     const pid = await c.insert('projects', {
-      code, name, client_id: clientId, team_id: teamId, description: str(b.description, 50000), objectives: str(b.objectives, 50000),
+      code, name, client_id: clientId, team_id: teamId, division_id: divisionId, description: str(b.description, 50000), objectives: str(b.objectives, 50000),
       scope_notes: str(b.scope_notes, 50000), priority: PRIORITIES.includes(b.priority) ? b.priority : 'Medium', start_date: startDate,
       target_date: targetDate, status: pmId ? 'ACTIVE' : 'OPEN', pm_id: pmId, workflow_id: wfId, created_by: me.id, created_at: now(), updated_at: now(),
     });
@@ -225,9 +236,10 @@ router.put('/projects/:id', A.roles('MD', 'AMD', 'PM'), h(async (req, res) => {
     if (sd && td && td < sd) throw bad('Target date cannot be before start date.');
     const code = String(b.code || p.code).toUpperCase().replace(/\s/g, '').slice(0, 40);
     if (await c.one('SELECT id FROM projects WHERE code = :c AND id <> :id', { c: code, id: p.id })) throw bad('Project code already used.');
-    await c.exec(`UPDATE projects SET name = :name, client_id = :cl, team_id = :tm, description = :d, objectives = :o, scope_notes = :s,
+    const dvId = await checkDivision(c, int(b.client_id), int(b.division_id), p.division_id);
+    await c.exec(`UPDATE projects SET name = :name, client_id = :cl, team_id = :tm, division_id = :dvn, description = :d, objectives = :o, scope_notes = :s,
                   priority = :pr, start_date = :sd, target_date = :td, code = :code, updated_at = :at WHERE id = :id`,
-    { name, cl: int(b.client_id), tm: int(b.team_id), d: str(b.description, 50000), o: str(b.objectives, 50000), s: str(b.scope_notes, 50000),
+    { name, cl: int(b.client_id), tm: int(b.team_id), dvn: dvId, d: str(b.description, 50000), o: str(b.objectives, 50000), s: str(b.scope_notes, 50000),
       pr: PRIORITIES.includes(b.priority) ? b.priority : p.priority, sd, td, code, at: now(), id: p.id });
     await U.log(c, req.user, 'project', p.id, 'Project details updated');
   });

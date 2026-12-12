@@ -114,16 +114,19 @@ export default function Layout({ user, onLogout, onUserChanged }) {
       <nav className="nav">
         <div className="sec">Workspace</div>
         <L to="/" icon="home" end>Dashboard</L>
+        <L to="/my-work" icon="list">My Work</L>
+        <L to="/timesheet" icon="clock">Timesheet</L>
         <L to="/projects" icon="briefcase" end>Projects</L>
         {['PM', 'MD', 'AMD'].includes(r) && <L to="/projects/pool" icon="layers">Project Pool</L>}
-        {user.attendiq && <a href="#attendance" onClick={(e) => { e.preventDefault(); openAttendance(); }} title="Opens AttendIQ in a new tab"><Icon n="clock" /> Attendance</a>}
+        <L to="/reports" icon="activity">{['MD', 'AMD', 'HR', 'PM'].includes(r) ? 'Reports' : 'My Hours'}</L>
+        {user.attendiq && <a href="#attendance" onClick={(e) => { e.preventDefault(); openAttendance(); }} title="Opens AttendIQ in a new tab"><Icon n="target" /> Attendance</a>}
         <div className="sec">Organisation</div>
         <L to="/clients" icon="building">Clients</L>
         <L to="/teams" icon="users">Teams</L>
         <L to="/workflows" icon="flow">Workflows</L>
         {['MD', 'AMD', 'HR'].includes(r) && <L to="/people" icon="user">People</L>}
         <div className="sec">Coming in next phases</div>
-        {['My Work & Tasks', 'Checklists', 'Leave & WFH', 'Support Roster', 'Workload', 'Follow-up Sheets', 'AI Assistant'].map((x) =>
+        {['Checklists', 'Leave & WFH', 'Support Roster', 'Workload', 'Follow-up Sheets', 'AI Assistant'].map((x) =>
           <a key={x} className="soon" title="Being migrated from the current DeliverIQ">{x}</a>)}
       </nav>
       <div className="side-foot">© {new Date().getFullYear()} ProwessIQ Information Systems Pvt Ltd</div>

@@ -404,3 +404,100 @@ test('Sign in with face (AttendIQ pass): flow, browser binding, forgery, replay,
   await db.tx((c) => c.exec('UPDATE users SET is_active = 1 WHERE id = :id', { id: dev.id }));
   for (const k of ['ATTENDIQ_URL', 'ATTENDIQ_SSO_SECRET', 'ATTENDIQ_FACE_LOGIN']) delete process.env[k];
 });
+
+test('Divisions, tasks, daily timesheet, reports, compliance and reminders', async () => {
+  const W = require('../src/workdays');
+  const J = require('../src/jobs');
+  const ExcelJS = require('exceljs');
+  await login('md', 'md@x.com'); await login('hr', 'hr@x.com'); await login('pm1', 'pm1@x.com'); await login('pm2', 'pm2@x.com'); await login('dev', 'dev1@x.com');
+  const ids = await db.read(async (c) => ({
+    dev: (await c.one("SELECT id FROM users WHERE email = 'dev1@x.com'")).id, pm1: (await c.one("SELECT id FROM users WHERE email = 'pm1@x.com'")).id,
+    hr: (await c.one("SELECT id FROM users WHERE email = 'hr@x.com'")).id,
+  }));
+
+  // ---- divisions (MD / AMD only), project linked to a division of its own client only
+  assert.equal((await call('hr', 'POST', '/clients/1/divisions', { name: 'Jewellery' })).status, 403);
+  const jw = (await call('md', 'POST', '/clients/1/divisions', { name: 'Jewellery', code: 'JWL' })).data.id;
+  const wt = (await call('md', 'POST', '/clients/1/divisions', { name: 'Watches' })).data.id;
+  assert.equal((await call('md', 'POST', '/clients/1/divisions', { name: 'jewellery' })).status, 400);
+  const tata = (await call('md', 'POST', '/clients', { code: 'TAT', name: 'Tata' })).data.id;
+  const tdv = (await call('md', 'POST', `/clients/${tata}/divisions`, { name: 'Motors' })).data.id;
+  assert.equal((await call('pm1', 'POST', '/projects', { name: 'Wrong Div', client_id: 1, workflow_id: 1, division_id: tdv })).status, 400);
+  const pj = (await call('pm1', 'POST', '/projects', { name: 'Gold Rate App', client_id: 1, team_id: 1, workflow_id: 1, division_id: jw })).data;
+  const pw = (await call('pm1', 'POST', '/projects', { name: 'Watch Service', client_id: 1, team_id: 1, workflow_id: 1, division_id: wt })).data;
+  assert.equal((await call('pm1', 'GET', `/projects/${pj.id}`)).data.division_name, 'Jewellery');
+  assert.deepEqual((await call('md', 'GET', `/projects?division=${jw}`)).data.map((p) => p.id), [pj.id]);
+  assert.equal((await call('md', 'GET', '/clients/1/divisions')).data.length, 2);
+
+  // ---- tasks: PM of the project (or MD/AMD) creates and assigns; assignee changes status
+  assert.equal((await call('pm2', 'POST', `/projects/${pj.id}/tasks`, { title: 'x' })).status, 403);
+  assert.equal((await call('dev', 'POST', `/projects/${pj.id}/tasks`, { title: 'x' })).status, 403);
+  const t1 = (await call('pm1', 'POST', `/projects/${pj.id}/tasks`, { title: 'Rate API', assignee_id: ids.dev, due_date: '2026-12-31', est_hours: 16 })).data;
+  const t2 = (await call('pm1', 'POST', `/projects/${pw.id}/tasks`, { title: 'Service form', assignee_id: ids.dev })).data;
+  const t3 = (await call('pm1', 'POST', `/projects/${pj.id}/tasks`, { title: 'Someone else', assignee_id: ids.hr })).data;
+  assert.match(t1.code, new RegExp(`^${pj.code}-T001$`));
+  assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('Rate API')));
+  const mine = (await call('dev', 'GET', '/my/tasks')).data.map((t) => t.code);
+  assert.ok(mine.includes(t1.code) && mine.includes(t2.code) && !mine.includes(t3.code));
+  assert.equal((await call('dev', 'POST', `/tasks/${t1.id}/status`, { status: 'IN_PROGRESS' })).status, 200);
+  assert.equal((await call('dev', 'POST', `/tasks/${t1.id}/status`, { status: 'CANCELLED' })).status, 400);
+  assert.equal((await call('pm2', 'POST', `/tasks/${t1.id}/status`, { status: 'ON_HOLD' })).status, 403);
+  assert.equal((await call('dev', 'GET', `/projects/${pj.id}/tasks`)).status, 200);                // assignee can see the project's tasks
+  assert.equal((await call('pm2', 'GET', `/projects/${pj.id}/tasks`)).status, 403);
+
+  // ---- timesheet: today / yesterday / last working day only; own tasks; 0.25-16 h; replace per day
+  const hol = new Set();
+  const today = W.istToday();
+  const ts = (await call('dev', 'GET', '/timesheet')).data;
+  assert.equal(ts.date, today); assert.equal(ts.editable, true); assert.deepEqual(ts.editable_dates, W.editableDates(today, hol));
+  assert.ok(ts.tasks.some((t) => t.id === t1.id) && ts.tasks.some((t) => t.id === t2.id));
+  const put = (who, date, entries) => call(who, 'PUT', '/timesheet', { date, entries });
+  assert.equal((await put('dev', today, [{ task_id: t1.id, hours: 2.5, note: 'API done' }, { task_id: t2.id, hours: 1 }])).data.total, 3.5);
+  assert.equal((await put('dev', today, [{ task_id: t1.id, hours: 0.3 }])).status, 400);
+  assert.equal((await put('dev', today, [{ task_id: t1.id, hours: 17 }])).status, 400);
+  assert.equal((await put('dev', today, [{ task_id: t3.id, hours: 1 }])).status, 403);                 // not my task
+  assert.equal((await put('dev', today, [{ task_id: t1.id, hours: 1 }, { task_id: t1.id, hours: 1 }])).status, 400);
+  assert.equal((await put('dev', W.addDays(today, -10), [{ task_id: t1.id, hours: 1 }])).status, 400);  // too old
+  assert.equal((await call('dev', 'GET', `/timesheet?date=${W.addDays(today, 1)}`)).status, 400);       // future
+  const back = (await call('dev', 'GET', '/timesheet')).data;
+  assert.equal(back.total, 3.5); assert.equal(back.entries.find((e) => e.task_id === t1.id).note, 'API done');
+  assert.equal(back.days[0].hours, 3.5);
+
+  // ---- reports: MD sees all, PM sees own projects, EMP sees own; filters by client / division / project
+  const rep = (who, q = '') => call(who, 'GET', `/reports/hours?from=${W.addDays(today, -30)}&to=${today}${q}`);
+  const all = (await rep('md')).data;
+  assert.equal(all.total, 3.5);
+  assert.equal(all.by_person.find((p) => p.user_id === ids.dev).hours, 3.5);
+  assert.deepEqual(all.by_client.map((x) => [x.division_name, x.hours]).sort(), [['Jewellery', 2.5], ['Watches', 1]]);
+  assert.equal((await rep('md', `&division_id=${wt}`)).data.total, 1);
+  assert.equal((await rep('md', `&project_id=${pj.id}`)).data.total, 2.5);
+  assert.equal((await rep('md', `&client_id=${tata}`)).data.total, 0);
+  assert.equal((await rep('pm1')).data.total, 3.5);
+  assert.equal((await rep('pm2')).data.total, 0);
+  assert.equal((await rep('dev')).data.total, 3.5);
+  assert.equal((await rep('hr')).data.total, 3.5);
+  const x = await fetch(`${base}/api/reports/hours.xlsx?from=${W.addDays(today, -30)}&to=${today}`, { headers: { Cookie: jars.md } });
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await x.arrayBuffer()));
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['By person', 'By project', 'By client & division', 'By task', 'Detail', 'Timesheet compliance']);
+  assert.equal(wb.getWorksheet('Detail').rowCount, 3);
+
+  // ---- compliance + reminders: only Mon-Fri working days since joining; escalation once, to the manager
+  await db.tx((c) => c.exec('UPDATE users SET created_at = :t WHERE id = :id', { t: new Date(Date.now() - 40 * 864e5), id: ids.dev }));
+  const from = W.addDays(today, -14);
+  const comp = (await call('pm1', 'GET', `/reports/compliance?from=${from}&to=${today}`)).data;
+  const d = comp.rows.find((r) => r.user_id === ids.dev);
+  const need = W.workingDaysBetween(from, W.addDays(today, -1), hol);
+  assert.equal(d.working_days, need.length); assert.equal(d.missed_days, need.length); assert.equal(d.manager, 'Priya');
+  const reportees = (await db.read((c) => c.query('SELECT id FROM users WHERE reporting_manager_id = :m', { m: ids.pm1 }))).map((r) => r.id);
+  assert.ok(comp.rows.every((r) => r.user_id === ids.pm1 || reportees.includes(r.user_id)));          // PM: own reportees (and self)
+  assert.ok(!comp.rows.some((r) => r.user_id === ids.hr));
+  assert.equal((await call('dev', 'GET', `/reports/compliance?from=${from}&to=${today}`)).status, 403);
+  const prev = W.prevWorkingDay(today, hol);
+  assert.equal(await J.escalate(prev), 1);                                                            // only dev1 joined before that day
+  assert.equal(await J.escalate(prev), 0);                                                            // never twice
+  assert.ok((await call('pm1', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.startsWith('Arun has not recorded any work')));
+  assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('your reporting manager has been told')));
+  await J.remind(today);
+  assert.equal(await J.remind(today), 0);
+  assert.equal((await db.read((c) => c.one("SELECT COUNT(*) AS n FROM timesheet_alerts WHERE user_id = :u AND kind = 'REMIND'", { u: ids.dev }))).n, 0);   // dev1 filled today
+});

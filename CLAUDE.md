@@ -95,6 +95,11 @@ GitHub Actions secret ZOHO_CLIENT_SECRET - never in Git or chat.
 /api/auth/face/complete (verifies `diqf1.` HMAC pass: aud 'deliveriq', sub = users.id, state = cookie, 60 s, nonce once).
 Client page /face-callback reads `#t=`. Button needs ATTENDIQ_FACE_LOGIN=1. AttendIQ contract: docs/ATTENDIQ_FACE_LOGIN_PROMPT.md.
 
+## Tasks, timesheet, divisions, reports
+`server/src/routes/work.js` (+ `workdays.js` India-time working days, `jobs.js` reminders). Tables client_divisions, timesheet_entries,
+timesheet_alerts (unique user+day+kind = never sent twice; jobs run in pm2 instance 0 only). Who must fill: app_settings
+`timesheet_roles` (default PM,EMP). Report scope: MD/AMD/HR all, PM own projects (+ own entries), EMP own entries.
+
 ## Roadmap (not built yet in this version)
 Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
 Phase 4 leave & WFH · Phase 5 AI assistant (Ollama) + data migration from the Python DeliverIQ.
