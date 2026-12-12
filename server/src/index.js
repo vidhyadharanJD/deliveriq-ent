@@ -24,6 +24,7 @@ function createApp() {
   api.get('/health', (req, res) => res.json({ status: 'ok', app: 'DeliverIQ', db: db.driver }));
   api.use('/auth', require('./routes/auth').router);
   api.use(A.requireUser);
+  api.use(require('./routes/bulk'));          // bulk user upload (Excel)
   api.use(require('./routes/people'));
   api.use(require('./routes/projects'));
   api.use(require('./routes/sso'));

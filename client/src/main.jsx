@@ -14,6 +14,7 @@ import { ProjectList, ProjectForm, ProjectView } from './pages/Projects';
 import { ClientList, ClientForm, ClientView } from './pages/Clients';
 import { TeamList, TeamForm } from './pages/Teams';
 import { PeopleList, PersonForm } from './pages/People';
+import BulkPeople from './pages/BulkPeople';
 import { WorkflowList, WorkflowForm } from './pages/Workflows';
 import { Profile, Notifications, NotFound } from './pages/Misc';
 
@@ -53,6 +54,7 @@ function App() {
         <Route path="teams/:id/edit" element={<TeamForm />} />
         <Route path="people" element={<PeopleList />} />
         <Route path="people/new" element={<PersonForm />} />
+        <Route path="people/bulk" element={<BulkPeople />} />
         <Route path="people/:id/edit" element={<PersonForm />} />
         <Route path="workflows" element={<WorkflowList />} />
         <Route path="workflows/new" element={<WorkflowForm />} />

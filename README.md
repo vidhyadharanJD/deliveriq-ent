@@ -55,6 +55,11 @@ Login (email), forced first-login password change, People (roles, reporting mana
 Workflows (stage templates), Projects (MD pool / PM self-assign, automatic codes CLIENT-TEAM-PRJ-FY-SEQ, stages,
 status, PM reassignment, audit trail), Dashboard, Notifications. The full schema for every module is already created.
 
+**Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
+sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
+Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;
+blank password = temporary password (download the list once). The file is not stored.
+
 **Sign in with Zoho** (OpenID Connect): button on the login page when `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` are set in
 `deliveriq.env`. Only verified `@prowessiq.com` Zoho accounts of active DeliverIQ users get in (HR still adds people and sets
 roles); the Zoho id is linked on first use (`users.zoho_id`). Password login stays as a fallback. Turn on/off: add/remove the

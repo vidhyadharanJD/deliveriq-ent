@@ -20,3 +20,9 @@ a{cursor:pointer}
 .zoho-btn:hover{border-color:var(--navy-2);background:var(--surface-2)}
 .or-line{display:flex;align-items:center;gap:10px;margin:16px 0 10px;color:var(--muted);font-size:12px}
 .or-line::before,.or-line::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* Bulk upload */
+.steps-list{margin:0 0 12px;padding-left:18px;line-height:1.7}
+.seg-mini{display:flex;gap:6px;flex-wrap:wrap}
+.err-list{color:var(--red);font-size:12px;margin-top:4px;line-height:1.45}
+.bulk-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line)}

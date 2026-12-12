@@ -80,6 +80,10 @@ AttendIQ depends on ATTENDIQ_EMPLOYEES_V and /api/sso/attendiq - do not rename.
   `ATTENDIQ_URL + "/sso#t=" + token`. Role EMP is sent as EMPLOYEE. Both env values empty = menu hidden, endpoint 404.
 - AttendIQ: repo vidhyadharanJD/attendiq, Node 7030, Nginx HTTPS 8087, schema ATTENDIQ.
 
+## Bulk user upload
+`server/src/routes/bulk.js` (exceljs): template / preview / import, raw .xlsx body (6 MB, 1000 rows). Same rules as saveUser in
+people.js (creatableRoles, manager required except MD, unique email) - keep both in step. Managers inside the file are created first.
+
 ## Sign in with Zoho
 `server/src/routes/zoho.js` (OIDC: state+nonce+PKCE cookie `diq_zoho`, RS256 ID token checked against `{accounts-server}/oauth/v2/keys`,
 only accounts.zoho.* servers trusted). Access rule: verified email in ZOHO_ALLOWED_DOMAINS + existing active user; `users.zoho_id`

@@ -20,7 +20,7 @@ export function PeopleList() {
   const list = (rows || []).filter((u) => !q || `${u.name} ${u.email} ${u.role_code} ${u.designation || ''} ${u.teams.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
   return <>
     <div className="page-head"><div><h1>People</h1><div className="sub">{rows ? rows.filter((u) => u.is_active).length : '…'} active users · sign-in is by email</div></div>
-      <div className="actions"><Link className="btn primary" to="/people/new"><Icon n="plus" sm /> Add person</Link></div></div>
+      <div className="actions"><Link className="btn ghost" to="/people/bulk"><Icon n="upload" sm /> Bulk upload</Link><Link className="btn primary" to="/people/new"><Icon n="plus" sm /> Add person</Link></div></div>
     {temp && <div className="flash warning"><Icon n="key" sm /><div>Temporary password for <b>{temp.name}</b>: <code style={{ fontSize: 14 }}>{temp.pw}</code> — share it securely; they must change it at first sign-in. <a onClick={() => setTemp(null)}>Dismiss</a></div></div>}
     <div className="card"><div className="filters"><input type="search" style={{ minWidth: 320 }} placeholder="Filter by name, email, role, team…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="table-wrap"><table className="t"><thead><tr><th>Name</th><th>Role</th><th>Designation</th><th>Reports to</th><th>Teams</th><th>Active work</th><th>Last sign-in</th><th /></tr></thead><tbody>

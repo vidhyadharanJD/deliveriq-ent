@@ -5,7 +5,9 @@
   "description": "DeliverIQ enterprise API - ProwessIQ Information Systems",
   "type": "commonjs",
   "main": "src/index.js",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/index.js",
     "ddl": "node scripts/gen-ddl.js",
@@ -16,6 +18,7 @@
     "bcryptjs": "^2.4.3",
     "compression": "^1.7.5",
     "cookie-parser": "^1.4.7",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",

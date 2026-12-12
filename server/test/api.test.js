@@ -277,3 +277,75 @@ test('Oracle safety: reserved words used as bind names are renamed (ORA-01745)',
     }
   }
 });
+
+test('Bulk user upload from Excel: template, preview, import, rules', async () => {
+  const ExcelJS = require('exceljs');
+  await login('hr', 'hr@x.com');
+  // template
+  const tr = await fetch(`${base}/api/users/bulk/template`, { headers: { Cookie: jars.hr } });
+  assert.equal(tr.status, 200);
+  const tb = new ExcelJS.Workbook(); await tb.xlsx.load(Buffer.from(await tr.arrayBuffer()));
+  assert.deepEqual(tb.worksheets.map((w) => w.name), ['Users', 'Example', 'Instructions', 'People & teams']);
+  assert.equal(tb.getWorksheet('Users').getCell('A1').value, 'Name *');
+  assert.deepEqual(tb.getWorksheet('Users').getCell('C2').dataValidation.formulae, ['"HR,PM,EMP"']);   // HR cannot create MD/AMD
+  await login('dev', 'dev1@x.com');
+  assert.equal((await fetch(`${base}/api/users/bulk/template`, { headers: { Cookie: jars.dev } })).status, 403);
+
+  const team = await db.read((c) => c.one('SELECT code FROM teams FETCH FIRST 1 ROWS ONLY'));
+  const hrMail = 'hr@x.com';
+  async function xlsx(rows) {
+    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Users');
+    ws.addRow(['Name *', 'Email *', 'Role *', 'Password', 'Reporting manager email *', 'Employee code', 'Department', 'Designation', 'Phone', 'Date of joining', 'Teams (codes, comma separated)']);
+    for (const r of rows) ws.addRow(r);
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+  const file = await xlsx([
+    ['Lead One', { text: 'lead1@x.com', hyperlink: 'mailto:lead1@x.com' }, 'PM', 'Lead@2026a', hrMail, 'E1', 'Delivery', 'PM', 9876543210, new Date(Date.UTC(2026, 11, 15)), team.code],
+    ['Member One', 'mem1@x.com', 'employee', '', 'lead1@x.com', 'E2', '', '', '', '2026-12-15', ''],   // manager = row above; blank password
+    ['Member Two', 'mem2@x.com', 'EMP', '', 'mem1@x.com', '', '', '', '', '', ''],                    // chain of 2 inside file
+    ['Bad Role', 'bad1@x.com', 'BOSS', '', hrMail, '', '', '', '', '', ''],
+    ['No Mgr', 'nomgr@x.com', 'EMP', '', '', '', '', '', '', '', ''],
+    ['Exec', 'exec@x.com', 'AMD', '', hrMail, '', '', '', '', '', ''],                               // HR cannot create AMD
+    ['Weak', 'weak@x.com', 'EMP', 'abc', hrMail, '', '', '', '', '', ''],
+    ['Ghost Mgr', 'ghost@x.com', 'EMP', '', 'nobody@x.com', '', '', '', '', '', ''],
+    ['Under Bad', 'under@x.com', 'EMP', '', 'bad1@x.com', '', '', '', '', '', ''],                    // manager row has errors
+    ['Dup', 'mem1@x.com', 'EMP', '', hrMail, '', '', '', '', '', ''],
+    ['Already', 'dev1@x.com', 'EMP', '', hrMail, '', '', '', '', '', ''],                             // exists -> skipped
+    ['Team?', 'team@x.com', 'EMP', '', hrMail, '', '', '', '', '', 'NOPE'],
+    ['Cyc A', 'cyca@x.com', 'EMP', '', 'cycb@x.com', '', '', '', '', '', ''],
+    ['Cyc B', 'cycb@x.com', 'EMP', '', 'cyca@x.com', '', '', '', '', '', ''],
+  ]);
+  const up = (path, body, jar = 'hr') => fetch(`${base}/api/users/bulk/${path}`, { method: 'POST', body, headers: { Cookie: jars[jar], 'X-DIQ': '1', 'Content-Type': 'application/octet-stream' } });
+  const pv = await (await up('preview', file)).json();
+  const st = {}; for (const r of pv.rows) if (!(r.email in st)) st[r.email] = r.status;   // first row per email
+  assert.deepEqual(pv.summary, { total: 14, ok: 3, exists: 1, error: 10 });
+  assert.equal(st['lead1@x.com'], 'ok'); assert.equal(st['mem1@x.com'], 'ok'); assert.equal(st['mem2@x.com'], 'ok');
+  assert.equal(st['dev1@x.com'], 'exists');
+  const errOf = (e) => pv.rows.find((r) => r.email === e).errors.join(' | ');
+  assert.match(pv.rows.find((r) => r.row === 11).errors[0], /Same email as row 3/);
+  assert.match(errOf('bad1@x.com'), /Role must be/); assert.match(errOf('nomgr@x.com'), /manager email is missing/);
+  assert.match(errOf('exec@x.com'), /cannot create AMD/); assert.match(errOf('weak@x.com'), /at least 8/);
+  assert.match(errOf('ghost@x.com'), /not in DeliverIQ or in this file/); assert.match(errOf('under@x.com'), /row 5 has errors/);
+  assert.match(errOf('team@x.com'), /Unknown team/); assert.match(errOf('cyca@x.com'), /Circular/);
+  assert.ok(pv.rows.every((r) => r.password === undefined));                       // passwords never sent back
+  assert.equal(await db.read((c) => c.one("SELECT id FROM users WHERE email = 'lead1@x.com'")), null);   // preview saves nothing
+
+  const im = await (await up('import', file)).json();
+  assert.equal(im.summary.created, 3);
+  assert.deepEqual(im.created.map((r) => r.email), ['lead1@x.com', 'mem1@x.com', 'mem2@x.com']);   // managers first
+  assert.equal(im.created[0].temp_password, null); assert.ok(im.created[1].temp_password);
+  const u = await db.read((c) => c.query("SELECT email, role_code, reporting_manager_id, must_change_pw, phone, date_of_joining, id FROM users WHERE email IN ('lead1@x.com','mem1@x.com','mem2@x.com') ORDER BY id"));
+  assert.equal(u[0].role_code, 'PM'); assert.equal(u[1].role_code, 'EMP');
+  assert.equal(u[1].reporting_manager_id, u[0].id); assert.equal(u[2].reporting_manager_id, u[1].id);
+  assert.equal(String(u[0].phone), '9876543210'); assert.equal(u[0].date_of_joining, '2026-12-15'); assert.equal(Number(u[0].must_change_pw), 1);
+  assert.equal((await db.read((c) => c.query('SELECT team_id FROM team_members WHERE user_id = :u', { u: u[0].id }))).length, 1);
+  // they can sign in: own password, and the temporary one
+  assert.equal((await call('anon', 'POST', '/auth/login', { email: 'lead1@x.com', password: 'Lead@2026a' })).status, 200);
+  assert.equal((await call('anon', 'POST', '/auth/login', { email: 'mem1@x.com', password: im.created[1].temp_password })).status, 200);
+  // same file again: all now exist, nothing new
+  const again = await (await up('import', file)).json();
+  assert.equal(again.summary.created, 0); assert.equal(again.summary.exists, 4);
+  // not Excel / no rights
+  assert.equal((await up('preview', Buffer.from('hello'))).status, 400);
+  assert.equal((await up('preview', file, 'dev')).status, 403);
+});
