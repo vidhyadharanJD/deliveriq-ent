@@ -12,6 +12,13 @@ const ZOHO_ERRORS = {
   expired: 'The Zoho sign-in took too long or was opened in another tab. Please try again.',
   off: 'Zoho sign-in is not available right now. Use your email and password.',
   zoho: 'Zoho sign-in failed. Please try again, or use your email and password.',
+  face_notuser: 'Your face was recognised, but you are not in DeliverIQ. Ask HR to add you.',
+  face_inactive: 'Your DeliverIQ account is inactive. Contact HR.',
+  face_expired: 'The face sign-in took too long. Please try again.',
+  face_browser: 'Please start face sign-in from this DeliverIQ page, in the same browser.',
+  face_used: 'That face sign-in was already used. Please try again.',
+  face_off: 'Face sign-in is not available right now. Use Zoho or your password.',
+  face_bad: 'Face sign-in failed. Please try again, or use Zoho or your password.',
 };
 
 export default function Login({ onLogin }) {
@@ -21,10 +28,11 @@ export default function Login({ onLogin }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [zoho, setZoho] = useState(false);
+  const [face, setFace] = useState(false);
   useEffect(() => {
-    api.get('/auth/options').then((o) => setZoho(Boolean(o.zoho))).catch(() => {});
+    api.get('/auth/options').then((o) => { setZoho(Boolean(o.zoho)); setFace(Boolean(o.face)); }).catch(() => {});
     const z = new URLSearchParams(window.location.search).get('zerr');
-    if (z) { setErr(ZOHO_ERRORS[z] || ZOHO_ERRORS.zoho); window.history.replaceState(null, '', window.location.pathname); }
+    if (z) { setErr(ZOHO_ERRORS[z] || (z.startsWith('face_') ? ZOHO_ERRORS.face_bad : ZOHO_ERRORS.zoho)); window.history.replaceState(null, '', window.location.pathname); }
   }, []);
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
@@ -51,8 +59,9 @@ export default function Login({ onLogin }) {
         <h2>Sign in to DeliverIQ</h2>
         <div className="sub">Use your company email address.</div>
         {err && <div className="flash danger"><Icon n="alert" sm /><div>{err}</div></div>}
-        {zoho && <>
-          <a className="btn zoho-btn lg block" href="/api/auth/zoho/start"><Icon n="shield" sm /> Sign in with Zoho</a>
+        {(zoho || face) && <>
+          {zoho && <a className="btn zoho-btn lg block" href="/api/auth/zoho/start"><Icon n="shield" sm /> Sign in with Zoho</a>}
+          {face && <a className="btn zoho-btn lg block" href="/api/auth/face/start"><Icon n="user" sm /> Sign in with face</a>}
           <div className="or-line"><span>or use your DeliverIQ password</span></div>
         </>}
         <div className="field"><label>Email address</label><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@prowessiq.com" /></div>

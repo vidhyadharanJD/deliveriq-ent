@@ -37,9 +37,10 @@ router.post('/login', h(async (req, res) => {
 }));
 
 router.use(require('./zoho'));
+router.use(require('./face').router);
 
 /* Public: which sign-in options the login page should show. */
-router.get('/options', (req, res) => res.json({ zoho: Boolean(require('../config').zoho()) }));
+router.get('/options', (req, res) => res.json({ zoho: Boolean(require('../config').zoho()), face: Boolean(require('./face').enabled()) }));
 
 router.post('/logout', (req, res) => { res.clearCookie(A.COOKIE, { path: '/' }); res.json({ ok: true }); });
 

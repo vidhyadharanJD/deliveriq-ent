@@ -349,3 +349,58 @@ test('Bulk user upload from Excel: template, preview, import, rules', async () =
   assert.equal((await up('preview', Buffer.from('hello'))).status, 400);
   assert.equal((await up('preview', file, 'dev')).status, 403);
 });
+
+test('Sign in with face (AttendIQ pass): flow, browser binding, forgery, replay, expiry', async () => {
+  const crypto = require('crypto');
+  const secret = crypto.randomBytes(32).toString('hex');
+  const pass = (p, key = secret, prefix = 'diqf1') => {
+    const body = `${prefix}.` + Buffer.from(JSON.stringify(p)).toString('base64url');
+    return body + '.' + crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(body).digest('base64url');
+  };
+  const dev = await db.read((c) => c.one("SELECT id, email FROM users WHERE email = 'dev1@x.com'"));
+  Object.assign(process.env, { ATTENDIQ_URL: 'https://140.245.203.251:8087', ATTENDIQ_SSO_SECRET: secret });
+  assert.equal((await call('anon', 'GET', '/auth/options')).data.face, false);                // needs ATTENDIQ_FACE_LOGIN=1 too
+  assert.equal((await fetch(`${base}/api/auth/face/start`, { redirect: 'manual' })).status, 404);
+  process.env.ATTENDIQ_FACE_LOGIN = '1';
+  assert.equal((await call('anon', 'GET', '/auth/options')).data.face, true);
+
+  async function start() {
+    const s = await fetch(`${base}/api/auth/face/start`, { redirect: 'manual' });
+    assert.equal(s.status, 302);
+    const loc = new URL(s.headers.get('location'));
+    assert.equal(loc.origin + loc.pathname, 'https://140.245.203.251:8087/face-login');
+    return { state: loc.searchParams.get('state'), cookie: s.headers.getSetCookie().find((c) => c.startsWith('diq_face=')).split(';')[0] };
+  }
+  const now = () => Math.floor(Date.now() / 1000);
+  const good = (state, extra = {}) => ({ aud: 'deliveriq', sub: dev.id, email: dev.email, state, iat: now(), exp: now() + 60, nonce: crypto.randomBytes(12).toString('hex'), ...extra });
+  const complete = (token, cookie) => fetch(`${base}/api/auth/face/complete`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-DIQ': '1', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ token }) });
+
+  // happy path
+  let f = await start();
+  const tok = pass(good(f.state));
+  let r = await complete(tok, f.cookie);
+  assert.equal(r.status, 200);
+  jars.fdev = r.headers.getSetCookie().find((c) => c.startsWith('diq_session=')).split(';')[0];
+  const me = (await call('fdev', 'GET', '/auth/me')).data.user;
+  assert.equal(me.email, 'dev1@x.com'); assert.equal(me.signed_in_with, 'face');
+  assert.ok((await db.read((c) => c.query("SELECT id FROM activity WHERE action = 'Signed in with face (AttendIQ)'"))).length >= 1);
+
+  const errOf = async (token, cookie) => { const x = await complete(token, cookie); return [x.status, (await x.json()).error]; };
+  f = await start(); assert.deepEqual(await errOf(tok, f.cookie), [401, 'browser']);                   // another browser's pass
+  f = await start(); const t2 = pass(good(f.state));
+  assert.deepEqual(await errOf(t2, f.cookie), [200, undefined]);
+  f = await start(); assert.deepEqual(await errOf(t2, f.cookie), [401, 'browser']);                    // replay (cookie is single-use)
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state)), null), [401, 'browser']);        // no state cookie
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state), crypto.randomBytes(32).toString('hex')), f.cookie), [401, 'bad']);   // forged
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state), secret, 'aiq1'), f.cookie), [401, 'bad']);   // Attendance pass reused
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state, { aud: 'attendiq' })), f.cookie), [401, 'expired']);
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state, { iat: now() - 300, exp: now() - 200 })), f.cookie), [401, 'expired']);
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state, { exp: now() + 3600 })), f.cookie), [401, 'expired']);   // too long-lived
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state, { sub: 999999 })), f.cookie), [401, 'notuser']);
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state, { email: 'someone@x.com' })), f.cookie), [401, 'bad']);
+  await db.tx((c) => c.exec('UPDATE users SET is_active = 0 WHERE id = :id', { id: dev.id }));
+  f = await start(); assert.deepEqual(await errOf(pass(good(f.state)), f.cookie), [401, 'inactive']);
+  await db.tx((c) => c.exec('UPDATE users SET is_active = 1 WHERE id = :id', { id: dev.id }));
+  for (const k of ['ATTENDIQ_URL', 'ATTENDIQ_SSO_SECRET', 'ATTENDIQ_FACE_LOGIN']) delete process.env[k];
+});

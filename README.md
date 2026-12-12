@@ -66,6 +66,10 @@ roles); the Zoho id is linked on first use (`users.zoho_id`). Password login sta
 ZOHO_* lines (one-time job "Set Zoho sign-in") and reload. Zoho client: api-console.zoho.in, redirect
 `http://140.245.203.251:8085/api/auth/zoho/callback`.
 
+**Sign in with face** (via AttendIQ's face engine with a head-turn liveness check): login page button, shown when
+`ATTENDIQ_URL`, `ATTENDIQ_SSO_SECRET` and `ATTENDIQ_FACE_LOGIN=1` are set. AttendIQ recognises the person and returns a one-time
+`diqf1` pass (60 s, bound to the browser by a state cookie) to `/face-callback`. AttendIQ side: docs/ATTENDIQ_FACE_LOGIN_PROMPT.md.
+
 **Colour themes** (top bar 🎨): ProwessIQ (default), Dark, Ocean, Forest, Royal. Each user's choice is saved
 (`users.theme`) and follows them to any device; "Company default" follows the theme MD/AMD/HR set for everyone
 (`app_settings.company_theme`, also used on the login page). New themes: add to `client/src/themes.js`,

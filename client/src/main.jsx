@@ -15,6 +15,7 @@ import { ClientList, ClientForm, ClientView } from './pages/Clients';
 import { TeamList, TeamForm } from './pages/Teams';
 import { PeopleList, PersonForm } from './pages/People';
 import BulkPeople from './pages/BulkPeople';
+import FaceCallback from './pages/FaceCallback';
 import { WorkflowList, WorkflowForm } from './pages/Workflows';
 import { Profile, Notifications, NotFound } from './pages/Misc';
 
@@ -35,6 +36,7 @@ function App() {
   const logout = async () => { await api.post('/auth/logout').catch(() => {}); setUser(null); };
 
   if (user === undefined) return <Loading />;
+  if (window.location.pathname === '/face-callback') return <FaceCallback />;
   if (!user) return <Routes><Route path="*" element={<Login onLogin={setUser} />} /></Routes>;
   return <AuthCtx.Provider value={{ user, refresh }}>
     <Routes>

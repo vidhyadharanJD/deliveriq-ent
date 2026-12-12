@@ -90,6 +90,11 @@ only accounts.zoho.* servers trusted). Access rule: verified email in ZOHO_ALLOW
 bound on first login. Zoho sessions carry `via:'zoho'` and skip the forced password change. Secret only in deliveriq.env /
 GitHub Actions secret ZOHO_CLIENT_SECRET - never in Git or chat.
 
+## Sign in with face (AttendIQ)
+`server/src/routes/face.js`: /api/auth/face/start (state cookie `diq_face`, redirect to ATTENDIQ_URL/face-login?state=) and
+/api/auth/face/complete (verifies `diqf1.` HMAC pass: aud 'deliveriq', sub = users.id, state = cookie, 60 s, nonce once).
+Client page /face-callback reads `#t=`. Button needs ATTENDIQ_FACE_LOGIN=1. AttendIQ contract: docs/ATTENDIQ_FACE_LOGIN_PROMPT.md.
+
 ## Roadmap (not built yet in this version)
 Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
 Phase 4 leave & WFH · Phase 5 AI assistant (Ollama) + data migration from the Python DeliverIQ.
