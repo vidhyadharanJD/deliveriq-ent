@@ -161,7 +161,23 @@ T.timesheet_alerts = {
   _uq: [['user_id', 'work_date', 'kind']],
 };
 
+/* Chat: one-to-one (DM), groups (created by MD / AMD / PM) and one PROJECT group per project (kept in step automatically). */
+T.chat_rooms = {
+  id: 'id', kind: "s:8|nn ck=kind IN ('DM','GROUP','PROJECT')", name: 's:150', project_id: 'fk:projects|del=cascade',
+  dm_key: 's:40|uq', created_by: 'int', created_at: 'ts|nn', last_msg_at: 'ts',
+};
+T.chat_members = {
+  room_id: 'fk:chat_rooms|nn del=cascade', user_id: 'fk:users|nn del=cascade', member_role: 's:8|nn d=MEMBER',
+  joined_at: 'ts|nn', last_read_id: 'int|nn d=0',
+  _pk: ['room_id', 'user_id'],
+};
+T.chat_messages = {
+  id: 'id', room_id: 'fk:chat_rooms|nn del=cascade', user_id: 'fk:users|del=null', body: 's:4000|nn',
+  created_at: 'ts|nn', edited_at: 'ts', is_deleted: 'bool|nn d=0',
+};
+
 const INDEXES = [
+  ['chat_messages', ['room_id', 'id']], ['chat_members', ['user_id']], ['chat_rooms', ['project_id']],
   ['timesheet_entries', ['user_id', 'work_date']], ['timesheet_entries', ['project_id', 'work_date']], ['timesheet_entries', ['task_id']],
   ['client_divisions', ['client_id']], ['projects', ['division_id']],
   ['tasks', ['project_id']], ['tasks', ['assignee_id', 'status']], ['tasks', ['team_id', 'status']], ['tasks', ['module_id']],

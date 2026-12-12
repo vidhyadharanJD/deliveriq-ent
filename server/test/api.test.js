@@ -501,3 +501,65 @@ test('Divisions, tasks, daily timesheet, reports, compliance and reminders', asy
   assert.equal(await J.remind(today), 0);
   assert.equal((await db.read((c) => c.one("SELECT COUNT(*) AS n FROM timesheet_alerts WHERE user_id = :u AND kind = 'REMIND'", { u: ids.dev }))).n, 0);   // dev1 filled today
 });
+
+test('Chat: direct messages, groups (MD/AMD/PM only), project groups follow the team, unread, privacy', async () => {
+  const chat = require('../src/routes/chat');
+  await login('md', 'md@x.com'); await login('hr', 'hr@x.com'); await login('pm1', 'pm1@x.com'); await login('pm2', 'pm2@x.com'); await login('dev', 'dev1@x.com');
+  const id = async (e) => (await db.read((c) => c.one('SELECT id FROM users WHERE email = :e', { e }))).id;
+  const [md, hr, pm1, pm2, dev] = [await id('md@x.com'), await id('hr@x.com'), await id('pm1@x.com'), await id('pm2@x.com'), await id('dev1@x.com')];
+
+  // direct message: one room per pair, both directions
+  const dm = (await call('dev', 'POST', '/chat/dm', { user_id: pm1 })).data.id;
+  assert.equal((await call('pm1', 'POST', '/chat/dm', { user_id: dev })).data.id, dm);
+  assert.equal((await call('dev', 'POST', '/chat/dm', { user_id: dev })).status, 400);
+  assert.equal((await call('dev', 'POST', `/chat/rooms/${dm}/messages`, { body: '  Hi Priya, login page is done  ' })).data.body, 'Hi Priya, login page is done');
+  assert.equal((await call('dev', 'POST', `/chat/rooms/${dm}/messages`, { body: '   ' })).status, 400);
+  assert.equal((await call('pm1', 'GET', '/chat/unread')).data.unread, 1);
+  let rooms = (await call('pm1', 'GET', '/chat/rooms')).data;
+  const r = rooms.find((x) => x.id === dm);
+  assert.equal(r.title, 'Arun'); assert.equal(r.unread, 1); assert.equal(r.last.text, 'Hi Priya, login page is done');
+  const msgs = (await call('pm1', 'GET', `/chat/rooms/${dm}/messages`)).data;
+  assert.equal(msgs.messages.length, 1); assert.equal(msgs.messages[0].user_name, 'Arun');
+  assert.equal((await call('pm1', 'GET', '/chat/unread')).data.unread, 0);                          // reading clears it
+  assert.equal((await call('hr', 'GET', `/chat/rooms/${dm}/messages`)).status, 403);                 // not a member
+  assert.equal((await call('hr', 'POST', `/chat/rooms/${dm}/messages`, { body: 'x' })).status, 403);
+  const reply = (await call('pm1', 'POST', `/chat/rooms/${dm}/messages`, { body: 'Great, thanks!' })).data;
+  assert.equal((await call('dev', 'GET', `/chat/rooms/${dm}/messages?after=${msgs.messages[0].id}`)).data.messages.map((m) => m.body)[0], 'Great, thanks!');
+
+  // groups: only MD / AMD / PM create; admin manages; others cannot
+  assert.equal((await call('dev', 'POST', '/chat/groups', { name: 'Devs', member_ids: [pm1] })).status, 403);
+  assert.equal((await call('hr', 'POST', '/chat/groups', { name: 'HR', member_ids: [dev] })).status, 403);
+  assert.equal((await call('pm1', 'POST', '/chat/groups', { name: 'Empty', member_ids: [] })).status, 400);
+  const g = (await call('pm1', 'POST', '/chat/groups', { name: 'APEX Tips', member_ids: [dev, hr] })).data.id;
+  assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('APEX Tips')));
+  assert.equal((await call('dev', 'PUT', `/chat/rooms/${g}`, { add_ids: [pm2] })).status, 403);
+  assert.equal((await call('pm1', 'PUT', `/chat/rooms/${g}`, { name: 'APEX Tips & Tricks', add_ids: [pm2], remove_ids: [hr] })).status, 200);
+  const gi = (await call('pm2', 'GET', `/chat/rooms/${g}`)).data;
+  assert.equal(gi.name, 'APEX Tips & Tricks'); assert.deepEqual(gi.members.map((m) => m.id).sort(), [pm1, pm2, dev].sort());
+  assert.equal((await call('hr', 'GET', `/chat/rooms/${g}`)).status, 403);                           // removed
+  assert.equal((await call('md', 'POST', '/chat/groups', { name: 'Leadership', member_ids: [pm1, pm2] })).status, 200);
+  assert.equal((await call('pm1', 'POST', `/chat/rooms/${g}/leave`)).status, 200);                  // admin leaves -> next member becomes admin
+  assert.equal((await db.read((c) => c.query("SELECT user_id FROM chat_members WHERE room_id = :r AND member_role = 'ADMIN'", { r: g }))).length, 1);
+  assert.equal((await call('dev', 'POST', `/chat/rooms/${dm}/leave`)).status, 400);                 // cannot leave a DM
+
+  // project group: PM + delivery team + task assignees, kept in step; cannot be edited by hand
+  const proj = await db.read((c) => c.one("SELECT id, team_id, pm_id FROM projects WHERE name = 'Gold Rate App'"));
+  await chat.syncAll(true);
+  const pr = await db.read((c) => c.one("SELECT id FROM chat_rooms WHERE kind = 'PROJECT' AND project_id = :p", { p: proj.id }));
+  const mem = async () => (await db.read((c) => c.query('SELECT user_id FROM chat_members WHERE room_id = :r', { r: pr.id }))).map((x) => x.user_id);
+  const expect = new Set([proj.pm_id, dev, hr]);                                                     // dev + hr have tasks there (earlier test)
+  for (const t of await db.read((c) => c.query('SELECT user_id FROM team_members WHERE team_id = :t', { t: proj.team_id }))) expect.add(t.user_id);
+  assert.deepEqual((await mem()).sort(), [...expect].sort());
+  assert.equal((await call('pm1', 'PUT', `/chat/rooms/${pr.id}`, { add_ids: [md] })).status, 403);
+  await db.tx((c) => c.exec("UPDATE tasks SET status = 'CANCELLED' WHERE project_id = :p AND assignee_id = :u", { p: proj.id, u: hr }));
+  await chat.syncAll(true);
+  assert.ok(!(await mem()).includes(hr) || expect.has(hr) && (await db.read((c) => c.one('SELECT user_id FROM team_members WHERE team_id = :t AND user_id = :u', { t: proj.team_id, u: hr }))));
+  assert.equal((await call('dev', 'POST', `/chat/rooms/${pr.id}/messages`, { body: 'Rate API is live on UAT' })).status, 200);
+
+  // delete own message only; search finds only rooms you are in
+  assert.equal((await call('dev', 'DELETE', `/chat/messages/${reply.id}`)).status, 403);
+  assert.equal((await call('pm1', 'DELETE', `/chat/messages/${reply.id}`)).status, 200);
+  assert.equal((await call('dev', 'GET', `/chat/rooms/${dm}/messages`)).data.messages.find((m) => m.id === reply.id).body, '');
+  assert.equal((await call('dev', 'GET', '/chat/search?q=rate api')).data.length, 1);
+  assert.equal((await call('md', 'GET', '/chat/search?q=rate api')).data.length, 0);
+});

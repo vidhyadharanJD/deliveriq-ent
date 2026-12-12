@@ -42,3 +42,44 @@ td.num{text-align:right;white-space:nowrap}
 .div-list li.off b{color:var(--muted);text-decoration:line-through}
 .div-add{display:flex;gap:8px}.div-add input{flex:1;padding:7px 9px;border:1px solid var(--input-line);border-radius:7px;background:var(--card);color:var(--ink);font:inherit}
 .task-form{border-bottom:1px solid var(--line)}
+
+/* Chat */
+.chat{display:grid;grid-template-columns:330px 1fr;gap:16px;height:calc(100vh - 130px);min-height:480px}
+.chat .card{display:flex;flex-direction:column;overflow:hidden;margin:0}
+.chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.chat-head h2{margin:0;font-size:17px;display:flex;gap:8px;align-items:center}
+.chat-head .actions{display:flex;gap:6px}
+.chat-filter{padding:10px 12px;border-bottom:1px solid var(--line-2)}
+.chat-filter input,.pick input{width:100%;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.room-list{overflow-y:auto;flex:1}
+.room{display:flex;gap:10px;align-items:center;width:100%;padding:10px 14px;border:0;border-bottom:1px solid var(--line-2);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.room:hover{background:var(--hover)}.room.on{background:var(--orange-soft)}
+.room-ico{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--navy-soft);color:var(--navy-2)}
+.room-ico.k-DM{background:none}
+.room-tx{flex:1;min-width:0}.room-tx b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room-tx small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.room-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.unread{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--orange);color:#fff;font-size:11.5px;font-weight:700;display:grid;place-items:center}
+.chat-main .chat-title{flex:1;min-width:0}.chat-title b{display:block}.chat-title small{font-size:12px}
+.chat-main .back{display:none}
+.chat-empty{flex:1;display:grid;place-items:center}
+.msgs{flex:1;overflow-y:auto;padding:14px 18px;background:var(--surface-2)}
+.older{text-align:center;margin-bottom:10px}
+.day-sep{text-align:center;margin:12px 0}.day-sep span{font-size:11.5px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px 10px}
+.msg{display:flex;margin:3px 0}.msg.mine{justify-content:flex-end}
+.bubble{max-width:72%;background:var(--card);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:7px 11px;box-shadow:var(--shadow)}
+.msg.mine .bubble{background:var(--navy-soft);border-color:transparent;border-radius:12px 12px 4px 12px}
+.bubble .who{font-size:12px;font-weight:700;color:var(--orange-2);margin-bottom:2px}
+.bubble .txt{white-space:pre-wrap;word-wrap:break-word;line-height:1.45}
+.bubble .when{font-size:10.5px;color:var(--muted);text-align:right;margin-top:2px;display:flex;justify-content:flex-end;gap:6px;align-items:center}
+.bubble .del{border:0;background:none;color:var(--muted);cursor:pointer;padding:0;opacity:0}.bubble:hover .del{opacity:1}
+.composer{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--card)}
+.composer textarea{flex:1;resize:none;max-height:120px;padding:9px 11px;border:1px solid var(--input-line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.pick-list{max-height:260px;overflow-y:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
+.pick-list button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border:0;border-bottom:1px solid var(--line-2);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.pick-list button span{flex:1}.pick-list button small{display:block}.pick-list button.on{background:var(--orange-soft)}
+.member-list{list-style:none;margin:0 0 12px;padding:0}.member-list li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-2)}.member-list li span{flex:1}
+.modal-card{background:var(--card);border-radius:14px;width:min(520px,94vw);max-height:90vh;overflow:auto;box-shadow:var(--shadow-lg)}
+.modal-foot{display:flex;gap:8px;border-top:1px solid var(--line)}
+.chat-badge{position:absolute;top:-4px;right:-4px}
+@media (max-width:860px){.chat{grid-template-columns:1fr}.chat.has-room .chat-rooms{display:none}.chat:not(.has-room) .chat-main{display:none}.chat-main .back{display:inline-flex}}

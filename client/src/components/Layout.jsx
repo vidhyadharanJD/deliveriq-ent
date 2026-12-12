@@ -8,6 +8,18 @@ export const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
 export const isExec = (u) => ['MD', 'AMD'].includes(u.role);
 
+function ChatButton() {
+  const [n, setN] = useState(0);
+  const nav = useNavigate();
+  const loc = useLocation();
+  useEffect(() => {
+    const load = () => api.get('/chat/unread').then((r) => setN(r.unread)).catch(() => {});
+    load(); const t = setInterval(load, 20000); return () => clearInterval(t);
+  }, [loc.pathname]);
+  return <button className="iconbtn" type="button" title="Chat" onClick={() => nav('/chat')} style={{ position: 'relative' }}>
+    <Icon n="chat" />{n > 0 && <span className="badge-dot">{n > 99 ? '99+' : n}</span>}</button>;
+}
+
 function Bell() {
   const [open, setOpen] = useState(false);
   const [n, setN] = useState({ unread: 0, items: [] });
@@ -116,6 +128,7 @@ export default function Layout({ user, onLogout, onUserChanged }) {
         <L to="/" icon="home" end>Dashboard</L>
         <L to="/my-work" icon="list">My Work</L>
         <L to="/timesheet" icon="clock">Timesheet</L>
+        <L to="/chat" icon="chat">Chat</L>
         <L to="/projects" icon="briefcase" end>Projects</L>
         {['PM', 'MD', 'AMD'].includes(r) && <L to="/projects/pool" icon="layers">Project Pool</L>}
         <L to="/reports" icon="activity">{['MD', 'AMD', 'HR', 'PM'].includes(r) ? 'Reports' : 'My Hours'}</L>
@@ -137,6 +150,7 @@ export default function Layout({ user, onLogout, onUserChanged }) {
         <div className="spacer" />
         {['MD', 'AMD', 'PM'].includes(r) && <Link className="btn primary" to="/projects/new"><Icon n="plus" sm /> New project</Link>}
         <ThemePicker user={user} onChanged={onUserChanged} />
+        <ChatButton />
         <Bell />
         <UserMenu user={user} onLogout={onLogout} />
       </header>

@@ -100,6 +100,11 @@ Client page /face-callback reads `#t=`. Button needs ATTENDIQ_FACE_LOGIN=1. Atte
 timesheet_alerts (unique user+day+kind = never sent twice; jobs run in pm2 instance 0 only). Who must fill: app_settings
 `timesheet_roles` (default PM,EMP). Report scope: MD/AMD/HR all, PM own projects (+ own entries), EMP own entries.
 
+## Chat
+`server/src/routes/chat.js`: chat_rooms (DM with dm_key 'minId-maxId', GROUP, PROJECT), chat_members (last_read_id = unread),
+chat_messages. Group create: MD/AMD/PM. Project rooms synced by syncAll() at most once a minute (on /chat/rooms and /chat/unread).
+Client polls /chat/rooms/:id/messages?after= every 3 s (no websockets - works with both pm2 processes).
+
 ## Roadmap (not built yet in this version)
 Phase 2 tasks/modules/board/documents/My Work · Phase 3 checklists, support roster, follow-up sheets, workload ·
 Phase 4 leave & WFH · Phase 5 AI assistant (Ollama) + data migration from the Python DeliverIQ.

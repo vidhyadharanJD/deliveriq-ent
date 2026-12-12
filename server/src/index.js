@@ -28,6 +28,7 @@ function createApp() {
   api.use(require('./routes/people'));
   api.use(require('./routes/projects'));
   api.use(require('./routes/work').router);      // divisions, tasks, timesheet, reports
+  api.use(require('./routes/chat').router);      // chat: DMs, groups, project groups
   api.use(require('./routes/sso'));
   api.use((req, res) => res.status(404).json({ error: 'Unknown API endpoint.' }));
   app.use('/api', api);

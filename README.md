@@ -55,6 +55,10 @@ Login (email), forced first-login password change, People (roles, reporting mana
 Workflows (stage templates), Projects (MD pool / PM self-assign, automatic codes CLIENT-TEAM-PRJ-FY-SEQ, stages,
 status, PM reassignment, audit trail), Dashboard, Notifications. The full schema for every module is already created.
 
+**Chat** (top bar / sidebar): one-to-one chats, groups (created by MD, AMD and PMs; the creator is admin and adds/removes
+people) and one group per project, kept in step automatically (PM + delivery team + everyone with a task). Unread counts,
+search, delete own messages. The browser checks for new messages every 3 seconds.
+
 **Tasks, daily timesheet, divisions, reports**: the PM adds tasks on a project's Tasks tab and assigns them; people see them in
 My Work and record hours per task in Timesheet (today, yesterday and the last working day; 0.25-16 h per task). Monday-Friday
 (India time, holidays skipped; Saturday optional, never chased): 5:30 PM reminder if today is empty, 10:00 next working day the
