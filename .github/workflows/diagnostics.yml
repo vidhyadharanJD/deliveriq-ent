@@ -32,3 +32,17 @@ jobs:
           echo "https :8085 -> $(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://127.0.0.1:8085/api/health || true)"
           grep -nE 'listen|ssl_certificate ' /etc/nginx/conf.d/deliveriq.conf 2>/dev/null | head -8 || true
 
+      - name: Oracle read check - timesheet, reports and reminder queries (read-only)
+        run: |
+          B=/u01/reactJS/deliveriq
+          set -a; . $B/deliveriq.env; set +a
+          cd $B/app/server && node -e "
+            const db=require('./src/db'); const W=require('./src/workdays'); const J=require('./src/jobs'); const work=require('./src/routes/work');
+            (async()=>{ await db.init(); const md={id:0, role_code:'MD'}; const t=W.istToday();
+              try {
+                const comp = await db.read((c)=>work.compliance(c, md, {from: W.addDays(t,-30), to: t}));
+                const due = await db.read((c)=>J.due(c, t));
+                const hol = await db.read((c)=>W.holidaySet(c));
+                console.log('READ CHECK OK: compliance rows', comp.rows.length, '| people due today', due.length, '| holidays', hol.size);
+              } catch(e){ console.log('READ CHECK FAILED:', e.message); process.exitCode=1; }
+              await db.close(); })();" 2>&1 | grep -v ExperimentalWarning
