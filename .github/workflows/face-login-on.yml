@@ -1,0 +1,15 @@
+# One-time maintenance job: switch on "Sign in with face". Run by hand from the Actions tab.
+name: Switch on face sign-in (one-time)
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: deploy-jd-app
+  cancel-in-progress: false
+jobs:
+  face:
+    runs-on: [self-hosted, deliveriq]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Link AttendIQ back to DeliverIQ and switch the button on
+        run: bash scripts/06_face_login_on.sh
