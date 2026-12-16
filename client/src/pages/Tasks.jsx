@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, qs } from '../api';
 import { Icon, Badge, Prio, Due, Empty, Field, Loading, ErrorBox, useApi, useToast, fmtDate } from '../components/ui';
 import { Timeline } from './Dashboard';
+import { Chain } from '../components/StageEditor';
 
 export const TSTATUS = { NEW: ['Open', 'gray'], AWAITING_PICKUP: ['In team queue', 'amber'], IN_PROGRESS: ['In progress', 'blue'], PENDING_PM: ['Awaiting PM', 'purple'],
   ON_HOLD: ['On hold', 'gray'], COMPLETED: ['Completed', 'green'], CANCELLED: ['Cancelled', 'red'] };
@@ -41,7 +42,7 @@ export function TaskStatus({ t, manager, mine, onDone }) {
 function AssignPicker({ value, onChange, people, teams, allowNone = true }) {
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   return <div className="row">
-    <Field label="Assign to"><select value={value.assign_type} onChange={set('assign_type')}>{allowNone && <option value="">— Assign later —</option>}
+    <Field label="Assign to" req={!allowNone}><select value={value.assign_type} onChange={set('assign_type')}>{allowNone && <option value="">— Assign later —</option>}
       <option value="user">A person</option><option value="team">A team queue (anyone in the team picks it up)</option></select></Field>
     {value.assign_type === 'user' && <Field label="Person" req><select required value={value.user_id} onChange={set('user_id')}><option value="">Choose…</option>{(people || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
     {value.assign_type === 'team' && <Field label="Team" req><select required value={value.team_id} onChange={set('team_id')}><option value="">Choose…</option>{(teams || []).filter((t) => Number(t.is_active ?? 1)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
@@ -84,7 +85,20 @@ export function ProjectModules({ project }) {
 }
 
 /* ------------------------------------------------------------------ project: Tasks tab */
-const NEW_TASK = { title: '', module_id: '', task_type: 'Enhancement', priority: 'Medium', due_date: '', est_hours: '', description: '', acceptance: '', flow: 'simple', single_name: '', assign_type: '', user_id: '', team_id: '' };
+const NEW_TASK = { title: '', module_id: '', task_type: 'Enhancement', priority: 'Medium', due_date: '', est_hours: '', description: '', acceptance: '', flow: 'simple', single_name: '', assign_type: 'user', user_id: '', team_id: '' };
+/* "How is it done?" - the workflow is chosen per task. Shows the stage chain and who gets stage 1. */
+export function FlowPicker({ value, onChange, workflows, single = true, hint }) {
+  const wf = String(value || '').startsWith('wf:') ? (workflows || []).find((w) => `wf:${w.id}` === value) : null;
+  return <>
+    <Field label="How is it done? (workflow)" hint={hint || 'Simple = one person does it and marks it complete. A workflow moves the task through stages (e.g. Analyse → Build → Test); the PM routes each next stage.'}>
+      <select value={value} onChange={(e) => onChange(e.target.value, (workflows || []).find((w) => `wf:${w.id}` === e.target.value))}>
+        <option value="simple">Simple task (no stages)</option>{single && <option value="single">One stage (can need a document)</option>}
+        {(workflows || []).map((w) => <option key={w.id} value={`wf:${w.id}`}>Workflow: {w.name}{w.is_default ? ' (default)' : ''} · {w.stages.length} stages</option>)}
+      </select></Field>
+    {wf && <div className="flow-preview"><Chain names={wf.stages.map((x) => x.name)} />
+      <div className="small muted">The person or team you assign below gets stage 1, <b>{wf.stages[0].name}</b>{wf.stages[0].team_name ? ` (usually ${wf.stages[0].team_name})` : ''}.</div></div>}
+  </>;
+}
 export function ProjectTasks({ project }) {
   const toast = useToast();
   const { data, error, reload } = useApi(`/projects/${project.id}/tasks`);
@@ -136,14 +150,9 @@ export function ProjectTasks({ project }) {
         <Field label="Priority"><select value={form.priority} onChange={set('priority')}>{PRIOS.map((p) => <option key={p}>{p}</option>)}</select></Field></div>
       <div className="row"><Field label="Due date"><input type="date" value={form.due_date} onChange={set('due_date')} /></Field>
         <Field label="Estimated hours"><input type="number" min="0" step="0.5" value={form.est_hours} onChange={set('est_hours')} /></Field></div>
-      <Field label="How is it done?" hint="Simple = one person does it and marks it complete. Stages = it moves through steps (e.g. Build → Test → Deploy); you route each stage to a person or team.">
-        <select value={form.flow} onChange={set('flow')}>
-          <option value="simple">Simple task (no stages)</option><option value="single">One stage (can need a document)</option>
-          {data.has_project_stages && <option value="project">Stages of this project's workflow</option>}
-          {data.workflows.map((w) => <option key={w.id} value={`wf:${w.id}`}>Stages of workflow: {w.name}</option>)}
-        </select></Field>
+      <FlowPicker value={form.flow} workflows={data.workflows} onChange={(flow, wf) => setForm({ ...form, flow, ...(wf && wf.stages[0].default_team_id && !form.user_id ? { assign_type: 'team', team_id: String(wf.stages[0].default_team_id) } : {}) })} />
       {form.flow === 'single' && <Field label="Stage name"><input type="text" maxLength={120} value={form.single_name} onChange={set('single_name')} placeholder="Complete the work" /></Field>}
-      <AssignPicker value={form} onChange={setForm} people={people} teams={teams} />
+      <AssignPicker value={form} onChange={setForm} people={people} teams={teams} allowNone={false} />
       <Field label="Details"><textarea rows={3} value={form.description} onChange={set('description')} /></Field>
       <Field label="Acceptance criteria"><textarea rows={2} value={form.acceptance} onChange={set('acceptance')} /></Field>
       <div className="actions"><button className="btn primary"><Icon n="check" sm /> Add task</button><button type="button" className="btn ghost" onClick={() => setForm(null)}>Cancel</button></div>
@@ -151,7 +160,7 @@ export function ProjectTasks({ project }) {
     {quick && <Modal title="Quick add - one task per line" onClose={() => setQuick(null)}><form className="card-b form" onSubmit={saveQuick}>
       <Field label="Tasks" req hint="Each line becomes a simple task. Bullets and numbers at the start are removed."><textarea rows={8} required value={quick.lines} onChange={(e) => setQuick({ ...quick, lines: e.target.value })} placeholder={'Login page\nRate screen\nDaily report'} autoFocus /></Field>
       <div className="row"><Field label="Module"><select value={quick.module_id} onChange={(e) => setQuick({ ...quick, module_id: e.target.value })}><option value="">— No module —</option>{data.modules.filter((m) => m.status === 'ACTIVE').map((m) => <option key={m.id} value={m.id}>{m.code} · {m.name}</option>)}</select></Field>
-        <Field label="Assign all to"><select value={quick.assignee_id} onChange={(e) => setQuick({ ...quick, assignee_id: e.target.value })}><option value="">— Assign later —</option>{(people || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field></div>
+        <Field label="Assign all to" req><select required value={quick.assignee_id} onChange={(e) => setQuick({ ...quick, assignee_id: e.target.value })}><option value="">Choose…</option>{(people || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field></div>
       <div className="row"><Field label="Due date"><input type="date" value={quick.due_date} onChange={(e) => setQuick({ ...quick, due_date: e.target.value })} /></Field>
         <Field label="Priority"><select value={quick.priority} onChange={(e) => setQuick({ ...quick, priority: e.target.value })}>{PRIOS.map((p) => <option key={p}>{p}</option>)}</select></Field></div>
       <div className="actions"><button className="btn primary"><Icon n="check" sm /> Add {quick.lines.split('\n').filter((l) => l.trim()).length || ''} tasks</button><button type="button" className="btn ghost" onClick={() => setQuick(null)}>Cancel</button></div>
@@ -349,18 +358,20 @@ export function AllTasks() {
 export function AddOwnTask({ onClose, onAdded }) {
   const toast = useToast();
   const { data } = useApi('/my/projects');
-  const [f, setF] = useState({ project_id: '', module_id: '', title: '', description: '' });
+  const [f, setF] = useState({ project_id: '', module_id: '', title: '', description: '', flow: 'simple' });
   const proj = (data || []).find((p) => String(p.id) === f.project_id);
   const save = async (e) => {
     e.preventDefault();
     try { const r = await api.post('/my/tasks', f); toast(`${r.code} added - your project manager has been told.`); onAdded(r); } catch (x) { toast(x.message, 'danger'); }
   };
   return <Modal title="Add my own task" onClose={onClose}><form className="card-b form" onSubmit={save}>
-    <div className="note"><Icon n="info" sm /> For work you did that has no task yet. It is assigned to you, marked "self-added", and your project manager is notified.</div>
+    <div className="note"><Icon n="info" sm /> For work you are doing that has no task yet. It is assigned to you, marked "self-added", and your project manager is notified.</div>
     {!data ? <Loading /> : !data.length ? <Empty icon="briefcase">You are not on any active project yet.</Empty> : <>
-      <Field label="Project" req><select required value={f.project_id} onChange={(e) => setF({ ...f, project_id: e.target.value, module_id: '' })}><option value="">Choose…</option>{data.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name} ({p.client_name})</option>)}</select></Field>
+      <Field label="Project" req><select required value={f.project_id} onChange={(e) => setF({ ...f, project_id: e.target.value, module_id: '', flow: 'simple' })}><option value="">Choose…</option>{data.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name} ({p.client_name})</option>)}</select></Field>
       {proj && proj.modules.length > 0 && <Field label="Module"><select value={f.module_id} onChange={(e) => setF({ ...f, module_id: e.target.value })}><option value="">— No module —</option>{proj.modules.map((m) => <option key={m.id} value={m.id}>{m.code} · {m.name}</option>)}</select></Field>}
       <Field label="Task" req><input type="text" required maxLength={200} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Fixed rounding issue reported in UAT" /></Field>
+      {proj && <FlowPicker value={f.flow} workflows={proj.workflows} single={false} onChange={(flow) => setF({ ...f, flow })}
+        hint="Simple for a quick piece of work; or follow a workflow - you do stage 1, then your PM routes the next stages." />}
       <Field label="Details"><textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
       <div className="actions"><button className="btn primary"><Icon n="plus" sm /> Add task</button><button type="button" className="btn ghost" onClick={onClose}>Cancel</button></div></>}
   </form></Modal>;

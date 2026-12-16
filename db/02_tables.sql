@@ -205,6 +205,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   updated_at TIMESTAMP(0) NOT NULL,
   completed_at TIMESTAMP(0),
   self_added NUMBER(1) DEFAULT 0 NOT NULL,
+  workflow_id NUMBER(10),
   CONSTRAINT pk_tasks PRIMARY KEY (id),
   CONSTRAINT fk_tasks_project_id FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
   CONSTRAINT fk_tasks_module_id FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE SET NULL,

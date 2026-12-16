@@ -104,7 +104,11 @@ timesheet_alerts (unique user+day+kind = never sent twice; jobs run in pm2 insta
 `server/src/routes/tasks.js` (TASK_SELECT is shared with work.js). Simple task = no task_stages rows (status via /tasks/:id/status).
 Staged task = task_stages copied at creation (flow simple | single | project | wf:<id>); runs in task_stage_log (one open run =
 completed_at NULL). route/pickup/release/complete/close/hold endpoints; complete adds hours to today's timesheet_entries.
-Self-added tasks: POST /my/tasks, only projects from myProjects(); tasks.self_added = 1; PM notified.
+Workflow is chosen PER TASK (projects have none; project_stages only for older tasks with flow 'project'): workflowsFor(p) = active
+GLOBAL + the project's client's + the project's PM's workflows; tasks.workflow_id records it. needAssign(): every new task is assigned at
+creation (person or team) - task create, quick add, sheet rows -> tasks (rows need an owner).
+Self-added tasks: POST /my/tasks {flow simple | wf:<id>}, only projects from myProjects(); assigned to the creator (stage 1), IN_PROGRESS;
+tasks.self_added = 1; PM notified.
 Documents: raw body + X-Filename header -> UPLOAD_DIR/tasks/<random>, download /api/documents/:id (permission-checked).
 
 ## Leave & WFH

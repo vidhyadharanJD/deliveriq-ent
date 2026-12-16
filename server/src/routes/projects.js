@@ -18,7 +18,7 @@ router.get('/lookups', (req, res) => {
 router.get('/workflows', h(async (req, res) => {
   const out = await db.read(async (c) => {
     const wf = await c.query(`SELECT w.*, c.name AS client_name, u.name AS pm_name, cb.name AS created_by_name,
-                                     (SELECT COUNT(*) FROM projects p WHERE p.workflow_id = w.id) AS used
+                                     (SELECT COUNT(*) FROM tasks k WHERE k.workflow_id = w.id) AS used
                                 FROM workflows w LEFT JOIN clients c ON c.id = w.client_id LEFT JOIN users u ON u.id = w.pm_id
                                 LEFT JOIN users cb ON cb.id = w.created_by ORDER BY w.is_active DESC, w.is_default DESC, w.name`);
     const st = await c.query(`SELECT s.*, t.name AS team_name FROM workflow_stages s LEFT JOIN teams t ON t.id = s.default_team_id
@@ -191,12 +191,10 @@ router.post('/projects', A.roles('MD', 'AMD', 'PM'), h(async (req, res) => {
   const b = req.body;
   const name = str(b.name, 200);
   const clientId = int(b.client_id);
-  const wfId = int(b.workflow_id);
   const teamId = int(b.team_id);
   const pmId = me.role_code === 'PM' ? me.id : int(b.pm_id);
   const startDate = day(b.start_date); const targetDate = day(b.target_date);
   if (!name || !clientId) throw bad('Project name and client are required.');
-  if (!wfId) throw bad('Select the delivery workflow for this project.');
   if (startDate && targetDate && targetDate < startDate) throw bad('Target date cannot be before start date.');
   const out = await db.tx(async (c) => {
     if (pmId && !(await c.one("SELECT id FROM users WHERE id = :id AND role_code IN ('PM','MD','AMD') AND is_active = 1", { id: pmId }))) throw bad('Invalid project manager.');
@@ -205,9 +203,8 @@ router.post('/projects', A.roles('MD', 'AMD', 'PM'), h(async (req, res) => {
     const pid = await c.insert('projects', {
       code, name, client_id: clientId, team_id: teamId, division_id: divisionId, description: str(b.description, 50000), objectives: str(b.objectives, 50000),
       scope_notes: str(b.scope_notes, 50000), priority: PRIORITIES.includes(b.priority) ? b.priority : 'Medium', start_date: startDate,
-      target_date: targetDate, status: pmId ? 'ACTIVE' : 'OPEN', pm_id: pmId, workflow_id: wfId, created_by: me.id, created_at: now(), updated_at: now(),
+      target_date: targetDate, status: pmId ? 'ACTIVE' : 'OPEN', pm_id: pmId, workflow_id: null, created_by: me.id, created_at: now(), updated_at: now(),
     });
-    await copyStages(c, pid, await c.query('SELECT * FROM workflow_stages WHERE workflow_id = :w ORDER BY seq', { w: wfId }));
     await U.log(c, me, 'project', pid, 'Project created', `${code} · ${name}`);
     const link = `/projects/${pid}`;
     if (me.role_code === 'PM') {

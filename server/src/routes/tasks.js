@@ -105,19 +105,40 @@ function fields(b) {
   return { title, description: str(b.description, 20000), acceptance: str(b.acceptance, 20000), priority: PRIORITIES.includes(b.priority) ? b.priority : 'Medium',
     task_type: TASK_TYPES.includes(b.task_type) ? b.task_type : 'Enhancement', due_date: day(b.due_date), est_hours: est };
 }
-/* Stages for a new task: simple (none) | project (project's delivery stages) | wf:<id> | single (one step). */
+/* Workflows a task in this project may use: company-wide, this client's, and this project's PM's (active only). */
+async function workflowsFor(c, p) {
+  const ws = await c.query(`SELECT w.id, w.name, w.scope, w.is_default FROM workflows w WHERE w.is_active = 1
+      AND (w.scope = 'GLOBAL' OR (w.scope = 'CLIENT' AND w.client_id = :cl) OR (w.scope = 'PM' AND w.pm_id = :pm)) ORDER BY w.is_default DESC, w.name`,
+    { cl: p.client_id || 0, pm: p.pm_id || 0 });
+  if (!ws.length) return [];
+  const il = db.inList('w', ws.map((w) => w.id));
+  const st = await c.query(`SELECT s.workflow_id, s.seq, s.name, s.default_team_id, s.require_doc, t.name AS team_name FROM workflow_stages s
+      LEFT JOIN teams t ON t.id = s.default_team_id WHERE s.workflow_id IN (${il.sql}) ORDER BY s.workflow_id, s.seq`, il.binds);
+  return ws.map((w) => ({ ...w, is_default: Number(w.is_default) === 1, stages: st.filter((x) => x.workflow_id === w.id).map(({ workflow_id: x, ...r }) => ({ ...r, require_doc: Number(r.require_doc) === 1 })) }))
+    .filter((w) => w.stages.length);
+}
+/* Stages for a new task - the workflow is chosen per task: simple (none) | single (one step) | wf:<id>.
+   'project' (stages kept on older projects) still works for anything created before workflows moved to tasks. */
 async function stagesFor(c, p, flow, b) {
-  if (!flow || flow === 'simple') return { label: null, stages: [] };
-  if (flow === 'single') return { label: 'Single step', stages: [{ name: str(b.single_name, 120) || 'Complete the work', description: null, default_team_id: int(b.team_id) || null, require_doc: b.single_doc ? 1 : 0 }] };
+  if (!flow || flow === 'simple') return { label: null, stages: [], wf: null };
+  if (flow === 'single') return { label: 'Single step', wf: null, stages: [{ name: str(b.single_name, 120) || 'Complete the work', description: null, default_team_id: int(b.team_id) || null, require_doc: b.single_doc ? 1 : 0 }] };
   if (String(flow).startsWith('wf:')) {
-    const w = await c.one('SELECT name FROM workflows WHERE id = :id', { id: int(String(flow).slice(3)) });
-    const st = w ? await c.query('SELECT name, description, default_team_id, require_doc FROM workflow_stages WHERE workflow_id = :id ORDER BY seq', { id: int(String(flow).slice(3)) }) : [];
-    if (!st.length) throw bad('That workflow has no stages.');
-    return { label: w.name, stages: st };
+    const wid = int(String(flow).slice(3));
+    const w = (await workflowsFor(c, p)).find((x) => x.id === wid);
+    if (!w) throw bad('That workflow is not available for this project (inactive, or made for another client / PM).');
+    const st = await c.query('SELECT name, description, default_team_id, require_doc FROM workflow_stages WHERE workflow_id = :id ORDER BY seq', { id: wid });
+    return { label: w.name, stages: st, wf: wid };
   }
   const st = await c.query('SELECT name, description, default_team_id, require_doc FROM project_stages WHERE project_id = :p ORDER BY seq', { p: p.id });
-  if (!st.length) throw bad('This project has no delivery stages - choose Simple or Single step.');
-  return { label: 'Project workflow', stages: st };
+  if (!st.length) throw bad('Choose how the task is done: simple, one stage, or a workflow.');
+  return { label: 'Project workflow', stages: st, wf: null };
+}
+/* Every new task is assigned when it is created - to a person or to a team queue. */
+function needAssign(b) {
+  const kind = b.assign_type || (int(b.assignee_id) ? 'user' : null);
+  if (kind === 'user' && int(b.user_id || b.assignee_id)) return;
+  if (kind === 'team' && int(b.team_id)) return;
+  throw bad('Assign the task: choose a person or a team queue.');
 }
 /* Hours entered when completing a stage go into that person's timesheet for today (added to the same task's entry). */
 async function addTimesheetHours(c, userId, task, hours, note) {
@@ -134,7 +155,7 @@ async function createTask(c, me, p, b, opts = {}) {
   const moduleId = await checkModule(c, p.id, int(b.module_id));
   const flow = await stagesFor(c, p, b.flow, b);
   const code = await nextTaskCode(c, p);
-  const id = await c.insert('tasks', { ...f, project_id: p.id, module_id: moduleId, code, flow: flow.label, status: 'NEW', current_seq: 1,
+  const id = await c.insert('tasks', { ...f, project_id: p.id, module_id: moduleId, code, flow: flow.label, workflow_id: flow.wf, status: 'NEW', current_seq: 1,
     self_added: opts.self ? 1 : 0, created_by: me.id, created_at: now(), updated_at: now() });
   let i = 0;
   for (const s of flow.stages) {
@@ -244,10 +265,9 @@ router.get('/projects/:id/tasks', h(async (req, res) => {
     const tasks = await c.query(`${TASK_SELECT} WHERE t.project_id = :p
       ORDER BY md.code, CASE t.status WHEN 'IN_PROGRESS' THEN 0 WHEN 'AWAITING_PICKUP' THEN 1 WHEN 'PENDING_PM' THEN 2 WHEN 'NEW' THEN 3 WHEN 'ON_HOLD' THEN 4 WHEN 'COMPLETED' THEN 5 ELSE 6 END, t.due_date, t.id`, { p: p.id });
     const modules = await c.query('SELECT id, code, name, status FROM modules WHERE project_id = :p ORDER BY code', { p: p.id });
-    const workflows = await c.query('SELECT id, name FROM workflows WHERE is_active = 1 ORDER BY name');
-    const hasStages = !!(await c.one('SELECT id FROM project_stages WHERE project_id = :p FETCH FIRST 1 ROWS ONLY', { p: p.id }));
+    const workflows = await workflowsFor(c, p);
     return { tasks: tasks.map((t) => ({ ...t, stage_count: Number(t.stage_count), hours_logged: Number(t.hours_logged), self_added: Number(t.self_added) === 1 })),
-      modules, workflows, has_project_stages: hasStages, task_types: TASK_TYPES, can_manage: canManage(req.user, p) };
+      modules, workflows, task_types: TASK_TYPES, can_manage: canManage(req.user, p) };
   });
   res.json(out);
 }));
@@ -258,6 +278,7 @@ router.post('/projects/:id/tasks', h(async (req, res) => {
     const p = await project(c, int(req.params.id));
     if (!canManage(me, p)) throw forbidden('Only the project manager (or MD / AMD) can add tasks.');
     if (['COMPLETED', 'CANCELLED'].includes(p.status)) throw bad('This project is closed.');
+    needAssign(req.body);
     return createTask(c, me, p, req.body);
   });
   res.json(out);
@@ -272,6 +293,7 @@ router.post('/projects/:id/tasks/quick', h(async (req, res) => {
     const p = await project(c, int(req.params.id));
     if (!canManage(me, p)) throw forbidden('Only the project manager (or MD / AMD) can add tasks.');
     if (['COMPLETED', 'CANCELLED'].includes(p.status)) throw bad('This project is closed.');
+    needAssign(req.body);
     const ids = [];
     for (const title of lines) {
       ids.push((await createTask(c, me, p, { ...req.body, title, flow: req.body.flow === 'single' ? 'single' : 'simple', single_name: title.slice(0, 120) })).code);
@@ -554,7 +576,12 @@ router.get('/my/projects', h(async (req, res) => {
     const ids = ps.map((p) => p.id);
     const l = db.inList('pp', ids.length ? ids : [0]);
     const mods = await c.query(`SELECT id, project_id, code, name FROM modules WHERE status = 'ACTIVE' AND project_id IN (${l.sql}) ORDER BY code`, l.binds);
-    return ps.map((p) => ({ ...p, modules: mods.filter((m) => m.project_id === p.id) }));
+    const out2 = [];
+    for (const p of ps) {
+      const full = await c.one('SELECT id, client_id, pm_id FROM projects WHERE id = :id', { id: p.id });
+      out2.push({ ...p, modules: mods.filter((m) => m.project_id === p.id), workflows: await workflowsFor(c, full) });
+    }
+    return out2;
   });
   res.json(out);
 }));
@@ -564,12 +591,14 @@ router.post('/my/tasks', h(async (req, res) => {
     const pid = int(req.body.project_id);
     if (!(await myProjects(c, me)).some((p) => p.id === pid)) throw forbidden('You can add your own tasks only to active projects you work on.');
     const p = await project(c, pid);
-    const r = await createTask(c, me, p, { title: req.body.title, description: req.body.description, module_id: req.body.module_id, flow: 'simple', priority: 'Medium' }, { self: true });
-    await c.exec("UPDATE tasks SET assignee_id = :me, status = 'IN_PROGRESS' WHERE id = :id", { me: me.id, id: r.id });
+    const flow = String(req.body.flow || '').startsWith('wf:') ? req.body.flow : 'simple';
+    const r = await createTask(c, me, p, { title: req.body.title, description: req.body.description, module_id: req.body.module_id, flow, priority: 'Medium',
+      assign_type: 'user', user_id: me.id }, { self: true });                         // assigned to the person who adds it (stage 1 for a workflow)
+    await c.exec("UPDATE tasks SET status = 'IN_PROGRESS' WHERE id = :id", { id: r.id });
     if (p.pm_id && p.pm_id !== me.id) await U.notify(c, me, [p.pm_id], `${me.name} added their own task to ${p.code}: ${r.code} · ${str(req.body.title, 200)}`, `/tasks/${r.id}`);
     return r;
   });
   res.json(out);
 }));
 
-module.exports = { router, TASK_SELECT, myProjects, canViewProject, createTask };
+module.exports = { router, TASK_SELECT, myProjects, canViewProject, createTask, workflowsFor };

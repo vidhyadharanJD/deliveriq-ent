@@ -342,6 +342,8 @@ router.post('/sheets/:id/bulk', h(async (req, res) => {
       const T = require('./tasks');
       const p = await c.one('SELECT id, code, name, pm_id, client_id, team_id, status, workflow_id FROM projects WHERE id = :id', { id: s.project_id });
       const tk = titleKey(s.cols); const dk = dueKey(s.cols); const pk = keyOf(s.cols, 'person');
+      const noOwner = rows.filter((r) => !r.task_id && !(pk && uidOf(JSON.parse(r.data_json || '{}')[pk])));
+      if (noOwner.length) throw bad(`Every task must be assigned - set the owner (a DeliverIQ person) for ${noOwner.length} selected row${noOwner.length === 1 ? '' : 's'} first.`);
       for (const r of rows) {
         if (r.task_id) continue;
         const data = JSON.parse(r.data_json || '{}');
@@ -350,10 +352,7 @@ router.post('/sheets/:id/bulk', h(async (req, res) => {
         const who = pk ? uidOf(data[pk]) : null;
         const t = await T.createTask(c, me, p, { title: String(data[tk] || `${s.name} item ${r.seq}`).slice(0, 200), flow: 'simple',
           description: `${lines.join('\n')}\n\n(Created from follow-up sheet "${s.name}", row ${r.seq})`, due_date: dk ? parseDate(data[dk]) : null,
-          ...(who ? { assign_type: 'user', user_id: who } : {}) }).catch(async (e) => {
-          if (who && /is on /.test(e.message)) return T.createTask(c, me, p, { title: String(data[tk] || `${s.name} item ${r.seq}`).slice(0, 200), flow: 'simple', description: lines.join('\n') });
-          throw e;
-        });
+          assign_type: 'user', user_id: who });
         await c.exec('UPDATE sheet_rows SET task_id = :t WHERE id = :id', { t: t.id, id: r.id });
         created += 1;
       }

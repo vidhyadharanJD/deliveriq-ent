@@ -11,13 +11,13 @@ export function WorkflowList() {
   if (error) return <ErrorBox error={error} />;
   const canEdit = (w) => ['MD', 'AMD', 'HR'].includes(user.role) || (w.scope === 'PM' && w.pm_id === user.id);
   return <>
-    <div className="page-head"><div><h1>Delivery workflows</h1><div className="sub">Step-by-step stage templates — company-wide, per client, or per project manager.</div></div>
+    <div className="page-head"><div><h1>Delivery workflows</h1><div className="sub">Step-by-step stage templates chosen for each task when it is created — company-wide, per client, or per project manager.</div></div>
       <div className="actions">{['MD', 'AMD', 'HR', 'PM'].includes(user.role) && <Link className="btn primary" to="/workflows/new"><Icon n="plus" sm /> New workflow</Link>}</div></div>
     <div className="stack">
       {!rows ? <Loading /> : rows.length ? rows.map((w) => <div className="card" key={w.id} style={{ opacity: w.is_active ? 1 : 0.6 }}><div className="card-b">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div><h2 style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{w.name}{w.is_default ? <span className="badge b-orange nodot">Default</span> : null}{!w.is_active && <span className="badge b-gray">Inactive</span>}</h2>
-            <div className="muted" style={{ marginTop: 4 }}>{w.scope === 'GLOBAL' ? 'Company-wide' : w.scope === 'CLIENT' ? <>Client: <b>{w.client_name}</b></> : <>Project manager: <b>{w.pm_name}</b></>} · used by {w.used} project(s)</div></div>
+            <div className="muted" style={{ marginTop: 4 }}>{w.scope === 'GLOBAL' ? 'Company-wide' : w.scope === 'CLIENT' ? <>Client: <b>{w.client_name}</b></> : <>Project manager: <b>{w.pm_name}</b></>} · used by {w.used} task(s)</div></div>
           {canEdit(w) && <Link className="btn sm" to={`/workflows/${w.id}/edit`}><Icon n="edit" sm /> Edit</Link>}</div>
         {w.description && <p className="muted" style={{ marginTop: 8 }}>{w.description}</p>}
         <div className="stepper" style={{ marginTop: 14 }}>{w.stages.map((s) => <div className="step done" key={s.id}><div className="dot">{s.seq}</div><div className="nm">{s.name}</div>
@@ -43,7 +43,7 @@ export function WorkflowForm() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async (e) => {
     e.preventDefault(); setErr('');
-    try { await (id ? api.put(`/workflows/${id}`, { ...f, stages }) : api.post('/workflows', { ...f, stages })); toast('Workflow saved. New projects using it get this stage sequence.'); nav('/workflows'); } catch (x) { setErr(x.message); }
+    try { await (id ? api.put(`/workflows/${id}`, { ...f, stages }) : api.post('/workflows', { ...f, stages })); toast('Workflow saved. New tasks using it get this stage sequence.'); nav('/workflows'); } catch (x) { setErr(x.message); }
   };
   if (id && !f.name && !err) return <Loading />;
   if (err && !f.name) return <ErrorBox error={{ message: err }} />;

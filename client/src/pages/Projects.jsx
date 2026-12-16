@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api';
 import { useAuth, isExec } from '../components/Layout';
-import StageEditor, { Chain } from '../components/StageEditor';
 import { Icon, Badge, Prio, Progress, Due, Code, Empty, Field, Loading, ErrorBox, PROJECT_STATUS, useApi, useToast, fmtDate, ago, Avatar } from '../components/ui';
 import { Kpi, Timeline } from './Dashboard';
 import { ProjectTasks, ProjectModules } from './Tasks';
@@ -34,7 +33,7 @@ export function ProjectList({ pool }) {
         <h2><Link to={`/projects/${p.id}`}>{p.name}</Link></h2>
         <span className="chip" style={{ width: 'fit-content' }}><Icon n="building" sm /> {p.client_name}</span>
         <p className="muted" style={{ margin: 0 }}>{(p.description || 'No description').slice(0, 180)}</p>
-        <dl className="kv" style={{ gridTemplateColumns: '90px 1fr', fontSize: 12.5 }}><dt>Workflow</dt><dd>{p.workflow_name || '—'}</dd>
+        <dl className="kv" style={{ gridTemplateColumns: '90px 1fr', fontSize: 12.5 }}><dt>Team</dt><dd>{p.team_name || 'General'}</dd>
           <dt>Target</dt><dd><Due d={p.target_date} /></dd><dt>Posted</dt><dd>{p.created_by_name} · {ago(p.created_at)}</dd></dl>
         <div className="actions" style={{ marginTop: 'auto' }}><Link className="btn" to={`/projects/${p.id}`}>Details</Link>
           {user.role === 'PM' && <button className="btn primary" onClick={() => accept(p)}><Icon n="hand" sm /> Accept project</button>}</div>
@@ -67,7 +66,6 @@ export function ProjectForm() {
   const toast = useToast();
   const { data: clients } = useApi('/clients');
   const { data: teams } = useApi('/teams');
-  const { data: workflows } = useApi('/workflows');
   const { data: people } = useApi('/people');
   const [f, setF] = useState({ name: '', client_id: sp.get('client') || '', division_id: '', team_id: '', priority: 'Medium', start_date: '', target_date: '', description: '', objectives: '', scope_notes: '', workflow_id: '', pm_id: '', code: '' });
   const { data: divisions } = useApi(f.client_id ? `/clients/${f.client_id}/divisions` : null, [f.client_id]);
@@ -77,14 +75,10 @@ export function ProjectForm() {
 
   useEffect(() => { if (id) api.get(`/projects/${id}`).then((p) => setF({ ...f, ...Object.fromEntries(Object.keys(f).map((k) => [k, p[k] ?? ''])) })).catch((e) => setErr(e.message)); }, [id]); // eslint-disable-line
   useEffect(() => {
-    if (workflows && !f.workflow_id && !id) { const d = workflows.find((w) => w.is_default && w.is_active) || workflows.find((w) => w.is_active); if (d) setF((x) => ({ ...x, workflow_id: String(d.id) })); }
-  }, [workflows]); // eslint-disable-line
-  useEffect(() => {
     if (id || !f.client_id) { setPreview(''); return undefined; }
     const t = setTimeout(() => api.get('/projects/code-preview' + qs({ client: f.client_id, team: f.team_id, name: f.name, start: f.start_date })).then((r) => setPreview(r.code)).catch(() => {}), 250);
     return () => clearTimeout(t);
   }, [f.client_id, f.team_id, f.name, f.start_date, id]);
-  const wf = useMemo(() => (workflows || []).find((w) => String(w.id) === String(f.workflow_id)), [workflows, f.workflow_id]);
 
   const submit = async (e) => {
     e.preventDefault(); setErr(''); setBusy(true);
@@ -125,11 +119,7 @@ export function ProjectForm() {
           {user.role === 'PM' ? <div className="card-b"><div className="prog-row" style={{ gap: 10 }}><Avatar name={user.name} o /><div><b>{user.name}</b><br /><small className="muted">You will be the project manager. MD / AMD are notified.</small></div></div></div>
             : <div className="card-b form"><Field hint="Pool projects are visible to all project managers; the first to accept becomes the PM.">
               <select value={f.pm_id} onChange={set('pm_id')}><option value="">— Post to PM pool —</option>{pms.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field></div>}</div>}
-        {!id && <div className="card"><div className="card-h"><h3><Icon n="flow" /> Delivery workflow *</h3></div>
-          <div className="card-b form"><select required value={f.workflow_id} onChange={set('workflow_id')}>
-            {(workflows || []).filter((w) => w.is_active).map((w) => <option key={w.id} value={w.id}>{w.name}{w.is_default ? ' (default)' : ''}{w.scope === 'CLIENT' ? ` · ${w.client_name}` : w.scope === 'PM' ? ` · PM ${w.pm_name}` : ''}</option>)}</select>
-            {wf && <Chain names={wf.stages.map((s) => s.name)} />}
-            <div className="hint">Stages are copied into the project; the PM or HR can adjust them for this project later.</div></div></div>}
+        {!id && <div className="note"><Icon n="info" sm /> No workflow is needed for the project - the workflow is chosen for each task when the task is created.</div>}
         <div className="card"><div className="card-b"><button className="btn primary lg block" disabled={busy}><Icon n="check" sm /> {id ? 'Save changes' : 'Create project'}</button>
           <Link className="btn ghost block" style={{ marginTop: 8 }} to={id ? `/projects/${id}` : '/projects'}>Cancel</Link></div></div>
       </div>
@@ -145,16 +135,13 @@ export function ProjectView() {
   const [tab, setTab] = useState('overview');
   const { data: p, error, reload } = useApi(`/projects/${id}`);
   const { data: people } = useApi(isExec(user) ? '/people' : null);
-  const { data: teams } = useApi('/teams');
-  const { data: workflows } = useApi('/workflows');
-  const [stages, setStages] = useState(null);
   const [pmSel, setPmSel] = useState('');
   const [st, setSt] = useState({ status: '', note: '' });
-  useEffect(() => { if (p) { setStages(p.stages.map((s) => ({ ...s }))); setPmSel(p.pm_id || ''); setSt({ status: p.status, note: '' }); } }, [p]);
+  useEffect(() => { if (p) { setPmSel(p.pm_id || ''); setSt({ status: p.status, note: '' }); } }, [p]);
   if (error) return <ErrorBox error={error} />;
   if (!p) return <Loading />;
   const act = async (fn, msg) => { try { await fn(); toast(msg); reload(); } catch (e) { toast(e.message, 'danger'); } };
-  const tabs = [['overview', 'Overview', 'info'], ['tasks', 'Tasks', 'list'], ['modules', 'Modules', 'layers'], ['sheets', 'Follow-up sheets', 'sheet'], ['stages', 'Delivery stages', 'flow'], ['activity', 'Activity', 'activity']];
+  const tabs = [['overview', 'Overview', 'info'], ['tasks', 'Tasks', 'list'], ['modules', 'Modules', 'layers'], ['sheets', 'Follow-up sheets', 'sheet'], ['activity', 'Activity', 'activity']];
   return <>
     <div className="crumbs"><Link to="/projects">Projects</Link> / <Link to={`/clients/${p.client_id}`}>{p.client_name}</Link> / {p.code}</div>
     <div className="page-head">
@@ -180,12 +167,12 @@ export function ProjectView() {
           <div className="card"><div className="card-h"><h3><Icon n="target" sm /> Objectives &amp; deliverables</h3></div><div className="card-b"><div className="rich">{p.objectives || '—'}</div></div></div>
           <div className="card"><div className="card-h"><h3><Icon n="shield" sm /> Scope &amp; constraints</h3></div><div className="card-b"><div className="rich">{p.scope_notes || '—'}</div></div></div>
         </div>
-        <div className="note">Tasks (module-wise or on their own), stages, comments and documents are in the <b>Tasks</b> and <b>Modules</b> tabs.</div>
+        <div className="note">Tasks (module-wise or on their own, each with its own workflow), comments and documents are in the <b>Tasks</b> and <b>Modules</b> tabs.</div>
       </div>
       <div className="stack">
         <div className="card"><div className="card-h"><h3>Details</h3></div><div className="card-b"><dl className="kv" style={{ gridTemplateColumns: '110px 1fr' }}>
           <dt>Client</dt><dd><Link to={`/clients/${p.client_id}`}>{p.client_name}</Link>{p.division_name ? ` · ${p.division_name}` : ''}</dd><dt>Manager</dt><dd>{p.pm_name || '—'}</dd>
-          <dt>Team</dt><dd>{p.team_name || 'General'}</dd><dt>Workflow</dt><dd>{p.workflow_name || 'Custom'}</dd>
+          <dt>Team</dt><dd>{p.team_name || 'General'}</dd>
           <dt>Start</dt><dd>{fmtDate(p.start_date)}</dd><dt>Target</dt><dd><Due d={p.target_date} /></dd>
           <dt>Created by</dt><dd>{p.created_by_name}</dd><dt>Created</dt><dd>{fmtDate(p.created_at, true)}</dd></dl></div></div>
         {isExec(user) && <div className="card"><div className="card-h"><h3><Icon n="user" sm /> Project manager</h3></div><div className="card-b form">
@@ -196,18 +183,6 @@ export function ProjectView() {
           <input type="text" placeholder="Reason / note (optional)" value={st.note} onChange={(e) => setSt({ ...st, note: e.target.value })} />
           <button className="btn" onClick={() => act(() => api.post(`/projects/${id}/status`, st), 'Project status updated.')}>Update status</button></div></div>}
       </div>
-    </div>}
-
-    {tab === 'stages' && stages && <div className="grid g-main">
-      <div className="card"><div className="card-h"><h2><Icon n="flow" /> Stage sequence</h2></div>
-        <div className="card-b">{(p.can_manage || user.role === 'HR') ? <StageEditor stages={stages} setStages={setStages} teams={teams || []} />
-          : <table className="t"><tbody>{p.stages.map((s) => <tr key={s.id}><td><b>{s.seq}. {s.name}</b><br /><small>{s.description}</small></td><td>{s.team_name || '—'}</td><td>{s.require_doc ? <span className="badge b-orange nodot">Doc required</span> : ''}</td></tr>)}</tbody></table>}</div>
-        {(p.can_manage || user.role === 'HR') && <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}><div className="form-actions">
-          <button className="btn primary" onClick={() => act(() => api.put(`/projects/${id}/stages`, { stages }), 'Project stages updated.')}><Icon n="check" sm /> Save stages</button></div></div>}
-      </div>
-      {(p.can_manage || user.role === 'HR') && <div className="card" style={{ height: 'fit-content' }}><div className="card-h"><h3><Icon n="layers" sm /> Load from template</h3></div>
-        <div className="card-b form"><select id="fromWf" defaultValue={p.workflow_id || ''}>{(workflows || []).filter((w) => w.is_active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
-          <button className="btn" onClick={() => window.confirm("Replace this project's stages with the selected template?") && act(() => api.put(`/projects/${id}/stages`, { from_workflow: document.getElementById('fromWf').value }), 'Stages replaced from template.')}>Replace with template</button></div></div>}
     </div>}
 
     {tab === 'tasks' && <ProjectTasks project={p} />}

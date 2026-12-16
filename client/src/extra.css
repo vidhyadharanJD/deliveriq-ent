@@ -168,3 +168,4 @@ select.cell.sel{font-weight:600}
 .ai-panel .ai-input{padding:8px}
 @media (max-width:600px){.ai-panel{right:8px;bottom:84px}.ai-fab{right:14px;bottom:14px}}
 .ai-panel .ai-input textarea{min-height:42px;height:42px}
+.flow-preview{background:var(--line-2);border-radius:8px;padding:10px 12px;margin:-4px 0 12px}.flow-preview .chain{margin-bottom:6px}

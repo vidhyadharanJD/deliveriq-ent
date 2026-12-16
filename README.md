@@ -111,6 +111,11 @@ block from what *you* may see and sends it to the local Ollama model (LLM_URL / 
 127.0.0.1:11434 - nothing leaves the server). The answer streams in; if the model is down or slow, the matching data is shown instead. A floating chat button (bottom right,
 every page) opens the same conversation in a small panel; it is kept for the browser session and cleared at sign-out.
 
+**Workflow per task**: projects have no workflow. When a task is created (by the PM, by Quick add, from a follow-up sheet row,
+or by an employee as their own task) you choose how it is done - simple, one stage, or a workflow (company-wide, this client's or
+this PM's), with the stage chain shown - and the task must be assigned right then, to a person or a team queue (stage 1 for a
+workflow). The Workflows page counts how many tasks use each workflow. Older projects keep their stages for tasks already using them.
+
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
 Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;

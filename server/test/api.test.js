@@ -94,7 +94,7 @@ test('projects: MD to pool, PM accepts; PM creates own; codes; permissions', asy
   const own = await call('pm1', 'POST', '/projects', { name: 'SG POS', client_id: 1, team_id: 1, workflow_id: 1, pm_id: 4, start_date: '2026-12-09' });
   assert.equal(own.status, 200); assert.equal(own.data.code, 'TJD-APX-SGP-2627-002');
   const p = await call('pm1', 'GET', `/projects/${own.data.id}`);
-  assert.equal(p.data.pm_id, 3); assert.equal(p.data.status, 'ACTIVE'); assert.equal(p.data.stages.length, 3); assert.equal(p.data.can_manage, true);
+  assert.equal(p.data.pm_id, 3); assert.equal(p.data.status, 'ACTIVE'); assert.equal(p.data.stages.length, 0); assert.equal(p.data.can_manage, true);   // workflows are chosen per task now
   assert.equal((await call('pm2', 'PUT', `/projects/${own.data.id}`, { name: 'x', client_id: 1 })).status, 403);
   assert.equal((await call('dev1', 'POST', '/projects', { name: 'x', client_id: 1, workflow_id: 1 })).status, 403);
   assert.equal((await call('dev1', 'GET', `/projects/${own.data.id}`)).status, 403);
@@ -835,10 +835,12 @@ test('Follow-up sheets: CSV preview + import (types, people, dates), grid edit, 
   assert.equal(add.rows[1].id, add.id); assert.equal(add.rows.length, 4);
   assert.equal((await call('pm1', 'POST', `/sheets/${sid}/move`, { id: add.id, dir: 'up' })).data.rows[0].id, add.id);
   await call('pm1', 'PUT', `/sheets/${sid}/rows/${add.id}`, { values: { c1: 'Performance test', c4: '2027-01-20' } });
+  assert.match((await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id], action: 'task' })).data.error, /set the owner/);   // every task must be assigned
+  await call('pm1', 'PUT', `/sheets/${sid}/rows/${add.id}`, { values: { c2: `u:${dev}` } });
   const bk = (await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id, v.rows[1].id], action: 'task' })).data;
   assert.equal(bk.created, 2);
   const tk = await db.read((c) => c.query("SELECT title, assignee_id, due_date FROM tasks WHERE title IN ('Performance test', 'Rate API') AND description LIKE '%follow-up sheet%' ORDER BY title"));
-  assert.deepEqual(tk.map((t) => [t.title, t.assignee_id, t.due_date]), [['Performance test', null, '2027-01-20'], ['Rate API', dev, '2027-01-10']]);
+  assert.deepEqual(tk.map((t) => [t.title, t.assignee_id, t.due_date]), [['Performance test', dev, '2027-01-20'], ['Rate API', dev, '2027-01-10']]);
   assert.equal((await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id], action: 'task' })).data.created, 0);     // only once
   assert.equal((await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id], action: 'status', value: 'Blocked' })).data.rows[0].status, 'Blocked');
   // schema: rename, retype Remarks -> text, add a column, drop Due; person column turned to text shows names
@@ -902,4 +904,41 @@ test('AI assistant: context is scoped to the user, streams from the model, falls
     const t = await fb.text();
     assert.match(t, /AI model is offline/); assert.match(t, /\*\*MY LEAVE BALANCES/);
   } finally { config.llm.url = old; AS._reset(); fake.close(); }
+});
+
+test('Workflows are chosen per task (not per project); every new task is assigned when created', async () => {
+  for (const [w, e] of [['md', 'md@x.com'], ['pm1', 'pm1@x.com'], ['dev', 'dev1@x.com']]) await login(w, e);
+  const pid = (await call('md', 'POST', '/projects', { name: 'Stock Audit', client_id: 1, pm_id: 3 })).data.id;   // no workflow needed
+  const pj = (await call('pm1', 'GET', `/projects/${pid}`)).data;
+  assert.equal(pj.workflow_id, null); assert.equal(pj.stages.length, 0);
+  const dev = (await db.read((c) => c.one("SELECT id FROM users WHERE email = 'dev1@x.com'"))).id;
+  // workflows offered: company-wide + this client's + this PM's; not another client's
+  const other = await db.tx(async (c) => {
+    const cl2 = await c.insert('clients', { code: 'OTH', name: 'Other Co', is_active: 1, created_at: new Date() });
+    const w = await c.insert('workflows', { name: 'Other client flow', scope: 'CLIENT', client_id: cl2, is_active: 1, created_at: new Date() });
+    await c.insert('workflow_stages', { workflow_id: w, seq: 1, name: 'Only for them', require_doc: 0 });
+    const mine = await c.insert('workflows', { name: 'Analyse-Build-Test', scope: 'GLOBAL', is_active: 1, created_at: new Date() });
+    for (const [i, n] of [[1, 'Analyse'], [2, 'Build'], [3, 'Test']]) await c.insert('workflow_stages', { workflow_id: mine, seq: i, name: n, require_doc: 0 });
+    return { w, mine };
+  });
+  const tl = (await call('pm1', 'GET', `/projects/${pid}/tasks`)).data;
+  assert.ok(tl.workflows.some((w) => w.id === other.mine && w.stages.length === 3)); assert.ok(!tl.workflows.some((w) => w.id === other.w));
+  assert.equal(tl.has_project_stages, undefined);
+  // assignment is required at creation
+  assert.match((await call('pm1', 'POST', `/projects/${pid}/tasks`, { title: 'No owner', flow: 'simple' })).data.error, /Assign the task/);
+  assert.match((await call('pm1', 'POST', `/projects/${pid}/tasks/quick`, { lines: 'a\nb' })).data.error, /Assign the task/);
+  assert.match((await call('pm1', 'POST', `/projects/${pid}/tasks`, { title: 'x', flow: `wf:${other.w}`, assign_type: 'user', user_id: dev })).data.error, /not available/);
+  const t = (await call('pm1', 'POST', `/projects/${pid}/tasks`, { title: 'Count stock', flow: `wf:${other.mine}`, assign_type: 'user', user_id: dev })).data;
+  const tv = (await call('pm1', 'GET', `/tasks/${t.id}`)).data;
+  assert.equal(tv.stages.length, 3); assert.equal(tv.task.stage_name, 'Analyse'); assert.equal(tv.task.assignee_id, dev); assert.equal(tv.task.status, 'IN_PROGRESS');
+  // an employee's own task can follow a workflow too; stage 1 is theirs
+  const mp = (await call('dev', 'GET', '/my/projects')).data.find((p) => p.id === pid);
+  assert.ok(mp.workflows.some((w) => w.id === other.mine));
+  const own = (await call('dev', 'POST', '/my/tasks', { project_id: pid, title: 'Reconcile variances', flow: `wf:${other.mine}` })).data;
+  const ov = (await call('dev', 'GET', `/tasks/${own.id}`)).data;
+  assert.equal(ov.task.self_added, true); assert.equal(ov.task.assignee_id, dev); assert.equal(ov.task.status, 'IN_PROGRESS'); assert.equal(ov.task.stage_name, 'Analyse'); assert.equal(ov.can.complete, true);
+  const simple = (await call('dev', 'POST', '/my/tasks', { project_id: pid, title: 'Quick fix' })).data;
+  assert.equal((await call('dev', 'GET', `/tasks/${simple.id}`)).data.task.stage_count, 0);
+  // the workflows page counts tasks that use each workflow
+  assert.equal((await call('md', 'GET', '/workflows')).data.find((w) => w.id === other.mine).used, 2);
 });
