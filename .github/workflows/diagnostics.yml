@@ -57,7 +57,7 @@ jobs:
                 const bal = await db.read((c)=>L.balances(c, u1.id, L.yearOf(t, 1))); const away = await db.read((c)=>L.fullLeaveDays(c, W.addDays(t,-30), t));
                 const lr = await db.read((c)=>c.query(L.LEAVE_SELECT+' FETCH FIRST 5 ROWS ONLY'));
                 console.log('LEAVE CHECK OK: leave types', bal.length, '| requests read', lr.length, '| people with leave in last 30 days', away.size);
-                const CLR=require('./src/routes/checklists'); const mdu = await db.read((c)=>c.one("SELECT id, role_code, name FROM users WHERE role_code = 'MD' FETCH FIRST 1 ROWS ONLY"));
+                const CLR=require('./src/routes/checklists'); const mdu = await db.read((c)=>c.one('SELECT id, role_code, name, designation, reporting_manager_id FROM users WHERE role_code = :r FETCH FIRST 1 ROWS ONLY', { r: 'MD' }));
                 const due2 = mdu ? await db.read((c)=>CLR.myDue(c, mdu)) : []; const sh = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM support_shifts'));
                 console.log('CHECKLIST/ROSTER CHECK OK: due for MD', due2.length, '| shifts', sh.n);
                 const WL=require('./src/routes/workload'); const lm = await db.read((c)=>WL.loadMap(c)); const sc = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM sheets'));
