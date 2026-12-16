@@ -724,3 +724,75 @@ test('Leave & WFH: types, apply, overlap, approvals, balances, quota, calendar, 
   assert.equal((await call('dev', 'DELETE', `/holidays/${hs[0].id}`)).status, 403);
   assert.equal((await call('hr', 'DELETE', `/holidays/${hs[0].id}`)).status, 200);
 });
+
+test('Checklists: create, team take / release, required items, complete, history + compliance; periods', async () => {
+  for (const [w, e] of [['md', 'md@x.com'], ['hr', 'hr@x.com'], ['pm1', 'pm1@x.com'], ['pm2', 'pm2@x.com'], ['dev', 'dev1@x.com'], ['dev2', 'dev2@x.com']]) await login(w, e);
+  const CL = require('../src/routes/checklists');
+  assert.deepEqual(CL.periodOf('WEEKLY', '2026-12-16'), { key: '2026-W51', start: '2026-12-14' });
+  assert.deepEqual(CL.periodOf('MONTHLY', '2026-12-16'), { key: '2026-12', start: '2026-12-01' });
+  assert.equal(CL.isoWeek('2027-01-01'), '2026-W53');
+  const team = (await db.read((c) => c.one("SELECT id FROM teams WHERE name = 'Queue Team'"))).id;
+  assert.equal((await call('dev', 'POST', '/checklists', { name: 'x', items: [{ item_text: 'a' }], team_id: team })).status, 403);
+  assert.match((await call('pm1', 'POST', '/checklists', { name: 'DB backup check', items: [], team_id: team })).data.error, /at least one item/);
+  const id = (await call('pm1', 'POST', '/checklists', { name: 'DB backup check', frequency: 'DAILY', team_id: team, due_time: '23:59',
+    items: [{ item_text: 'RMAN log has no errors' }, { item_text: 'Archive space below 80%' }, { item_text: 'Screenshot attached', required: false }] })).data.id;
+  assert.ok((await call('dev2', 'GET', '/my/checklists')).data.some((x) => x.id === id));
+  let r = (await call('dev', 'GET', `/checklists/${id}/run`)).data;
+  assert.equal(r.can_edit, true); assert.equal(r.items.length, 3);
+  assert.equal((await call('dev', 'POST', `/checklists/${id}/run`, { action: 'start', period: r.period.key })).status, 200);
+  assert.match((await call('dev2', 'POST', `/checklists/${id}/run`, { action: 'save', period: r.period.key })).data.error, /already taken/);
+  assert.ok(!(await call('dev2', 'GET', '/my/checklists')).data.some((x) => x.id === id));            // a teammate has it
+  assert.equal((await call('dev', 'POST', `/checklists/${id}/run`, { action: 'release', period: r.period.key })).status, 200);
+  const items = r.items.map((i) => ({ item_id: i.id, checked: i.required ? 1 : 0 }));
+  assert.match((await call('dev2', 'POST', `/checklists/${id}/run`, { action: 'complete', period: r.period.key, items: [{ item_id: r.items[0].id, checked: 1 }] })).data.error, /1 required item is not ticked/);
+  const done = await call('dev2', 'POST', `/checklists/${id}/run`, { action: 'complete', period: r.period.key, items, minutes: 7, note: 'All fine' });
+  assert.equal(done.status, 200); assert.equal(done.data.minutes, 7);
+  assert.equal((await call('dev2', 'POST', `/checklists/${id}/run`, { action: 'save', period: r.period.key, items })).status, 400);   // already done
+  const v = (await call('pm1', 'GET', `/checklists/${id}`)).data;
+  assert.equal(v.history[0].state, 'DONE'); assert.equal(v.avg_minutes, 7); assert.equal(v.history[0].run.done_by_name, 'Divya');
+  assert.ok((await call('pm1', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('completed DB backup check')));
+  // edit: drop an item (kept for history), reopen by the manager
+  assert.equal((await call('pm1', 'PUT', `/checklists/${id}`, { name: 'DB backup check', frequency: 'DAILY', team_id: team, items: [{ id: r.items[0].id, item_text: 'RMAN log OK' }] })).status, 200);
+  assert.equal((await call('pm1', 'GET', `/checklists/${id}`)).data.items.length, 1);
+  assert.equal((await call('pm1', 'GET', `/checklists/${id}/run`)).data.items.length, 3);                // the done run still shows all three
+  assert.equal((await call('dev', 'POST', `/checklists/${id}/run`, { action: 'reopen', period: r.period.key })).status, 403);
+  assert.equal((await call('pm1', 'POST', `/checklists/${id}/run`, { action: 'reopen', period: r.period.key })).status, 200);
+  assert.equal((await call('pm2', 'GET', `/checklists/${id}`)).status, 403);
+  const list = (await call('hr', 'GET', '/checklists?freq=DAILY')).data;
+  assert.ok(list.rows.some((x) => x.id === id && x.current.state === 'IN_PROGRESS'));
+});
+
+test('Support roster: shifts, assign (leave check), on duty now, grid, end', async () => {
+  for (const [w, e] of [['md', 'md@x.com'], ['pm1', 'pm1@x.com'], ['pm2', 'pm2@x.com'], ['dev', 'dev1@x.com']]) await login(w, e);
+  const S = require('../src/routes/support');
+  assert.deepEqual(S.shiftActive({ start_time: '20:00', end_time: '08:00' }, '02:00'), { active: true, offset: -1 });
+  assert.deepEqual(S.shiftActive({ start_time: '08:00', end_time: '20:00' }, '21:00'), { active: false, offset: 0 });
+  const team = (await db.read((c) => c.one("SELECT id FROM teams WHERE name = 'Queue Team'"))).id;
+  const ids = await db.read((c) => c.query("SELECT id, email FROM users WHERE email IN ('dev1@x.com','dev2@x.com')"));
+  const dev = ids.find((x) => x.email === 'dev1@x.com').id; const dev2 = ids.find((x) => x.email === 'dev2@x.com').id;
+  assert.equal((await call('dev', 'POST', '/support/shifts', { team_id: team, action: 'defaults' })).status, 403);
+  assert.equal((await call('md', 'POST', '/support/shifts', { team_id: team, action: 'defaults' })).status, 200);
+  assert.equal((await call('md', 'POST', '/support/shifts', { team_id: team, action: 'defaults' })).status, 400);
+  assert.equal((await call('md', 'POST', '/support/shifts', { team_id: team, name: 'Bad', start_time: '9:00', end_time: '10:00' })).status, 400);
+  let s = (await call('md', 'GET', '/support')).data;
+  const shifts = s.shifts.filter((x) => x.team_id === team);
+  assert.equal(shifts.length, 2);
+  // a 24-hour cover: Morning + Night for dev2, backup dev1, from today
+  for (const sh of shifts) assert.equal((await call('md', 'POST', '/support/roster', { team_id: team, shift_id: sh.id, user_id: dev2, backup_id: dev })).status, 200);
+  assert.equal((await call('md', 'POST', '/support/roster', { team_id: team, shift_id: shifts[0].id, user_id: dev, backup_id: dev })).status, 400);
+  s = (await call('dev', 'GET', '/support')).data;
+  assert.ok(s.on_duty.some((x) => x.user_name === 'Divya' && x.backup_name === 'Arun'));
+  assert.equal(s.grid.find((g) => g.team_id === team).shifts[0].days[0][0].user_name, 'Divya');
+  assert.deepEqual(s.manage_team_ids, []); assert.equal(s.people.length, 0);
+  assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('You are the backup for Divya')));
+  // a newer client-specific entry is shown next to the general one
+  const cl = (await db.read((c) => c.one('SELECT id FROM clients FETCH FIRST 1 ROWS ONLY'))).id;
+  await call('md', 'POST', '/support/roster', { team_id: team, shift_id: shifts[0].id, user_id: dev, client_id: cl });
+  s = (await call('md', 'GET', '/support')).data;
+  assert.equal(s.grid.find((g) => g.team_id === team).shifts[0].days[0].length, 2);
+  // end future / current entries
+  for (const e of s.entries.filter((x) => x.team_id === team)) assert.equal((await call('md', 'POST', `/support/roster/${e.id}/end`)).status, 200);
+  s = (await call('md', 'GET', '/support')).data;
+  assert.equal(s.entries.filter((x) => x.team_id === team).length, 0);
+  assert.equal((await call('pm2', 'POST', '/support/shifts', { team_id: team, action: 'delete', shift_id: shifts[1].id })).status, 200);   // team has no manager -> any PM
+});

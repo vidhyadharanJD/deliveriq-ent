@@ -129,6 +129,8 @@ export default function Layout({ user, onLogout, onUserChanged }) {
         <L to="/my-work" icon="list">My Work</L>
         <L to="/tasks" icon="board" end>All Tasks</L>
         <L to="/timesheet" icon="clock">Timesheet</L>
+        <L to="/checklists" icon="checkCircle">Checklists</L>
+        <L to="/support" icon="shield">Support Roster</L>
         <L to="/leave" icon="inbox">Leave &amp; WFH</L>
         <L to="/chat" icon="chat">Chat</L>
         <L to="/projects" icon="briefcase" end>Projects</L>
@@ -141,7 +143,7 @@ export default function Layout({ user, onLogout, onUserChanged }) {
         <L to="/workflows" icon="flow">Workflows</L>
         {['MD', 'AMD', 'HR'].includes(r) && <L to="/people" icon="user">People</L>}
         <div className="sec">Being added (next steps)</div>
-        {['Checklists', 'Support Roster', 'Follow-up Sheets', 'Workload', 'AI Assistant'].map((x) =>
+        {['Follow-up Sheets', 'Workload', 'AI Assistant'].map((x) =>
           <a key={x} className="soon" title="Being migrated from the current DeliverIQ">{x}</a>)}
       </nav>
       <div className="side-foot">© {new Date().getFullYear()} ProwessIQ Information Systems Pvt Ltd</div>

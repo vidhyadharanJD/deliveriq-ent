@@ -85,6 +85,16 @@ HR / MD / AMD: balances per person with per-person quota overrides, and setup (l
 colour, holidays incl. optional ones, leave-year start month, weekly off). People on approved full-day leave are not sent
 timesheet reminders, not reported as missing, and cannot be given new tasks until they are back; WFH still fills the timesheet.
 
+**Checklists** (daily / weekly / monthly, due by a time; India time): MD/AMD/HR and PMs create them with items (required or
+optional) for one person or a team. Each period someone *takes* a team checklist (only one person; they can release it), ticks the
+items with notes, and completes it (all required items needed; minutes taken recorded). History per period (done / done late /
+missed), on-time %, average time; the owner is told when it is done; managers can reopen a run. "To do now" in Checklists and My Work.
+
+**Support Roster**: shifts per team (one click for Morning 08-20 + Night 20-08, or your own), support person + backup per shift,
+optionally per client, for a date range (people on leave are refused). "On duty now" with phone numbers (night shifts after
+midnight count from the evening they started), a 7-day grid that shows gaps, and ending assignments. Managed by MD/AMD/HR and
+the team's manager; everyone sees it.
+
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
 Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;

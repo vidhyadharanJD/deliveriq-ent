@@ -112,12 +112,18 @@ Documents: raw body + X-Filename header -> UPLOAD_DIR/tasks/<random>, download /
 + `routes/leave.js`. Approver = reporting manager (stored on the request); HR/MD/AMD decide any. Used by jobs.due (no reminder),
 compliance (leave days not missed), timesheet day list, and tasks assign (blockReason). Holidays table is shared with timesheets.
 
+## Checklists & support roster
+`routes/checklists.js`: periods = DAILY 'YYYY-MM-DD', WEEKLY ISO 'YYYY-Www' (Monday start), MONTHLY 'YYYY-MM'; one checklist_runs row
+per period (unique), created on first open; team take = UPDATE ... WHERE started_at IS NULL. States DONE/LATE/IN_PROGRESS/PENDING/
+OVERDUE/MISSED computed from due time (IST). Removed items are is_active=0 (old runs keep them).
+`routes/support.js`: support_shifts per team, support_roster entries (newest per client scope wins), on duty uses IST clock.
+
 ## Chat
 `server/src/routes/chat.js`: chat_rooms (DM with dm_key 'minId-maxId', GROUP, PROJECT), chat_members (last_read_id = unread),
 chat_messages. Group create: MD/AMD/PM. Project rooms synced by syncAll() at most once a minute (on /chat/rooms and /chat/unread).
 Client polls /chat/rooms/:id/messages?after= every 3 s (no websockets - works with both pm2 processes).
 
 ## Roadmap (merge of the Python DeliverIQ, one deploy per step)
-Done: 1 modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks · 2 leave & WFH. Next:
-3 checklists + support roster · 4 follow-up sheets + workload · 5 AI assistant (Ollama) + data migration.
+Done: 1 modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks · 2 leave & WFH · 3 checklists + support roster.
+Next: 4 follow-up sheets + workload · 5 AI assistant (Ollama) + data migration.
 The Python version (`/u01/python/deliveriq/app/app.py`) is the functional reference for these.

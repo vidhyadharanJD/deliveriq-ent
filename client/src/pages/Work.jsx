@@ -14,6 +14,7 @@ const h2 = (n) => (Math.round(Number(n || 0) * 100) / 100).toString();
 export function MyWork() {
   const toast = useToast();
   const { data, error, reload } = useApi('/my/tasks');
+  const { data: cls } = useApi('/my/checklists');
   const [own, setOwn] = useState(false);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
@@ -31,6 +32,10 @@ export function MyWork() {
   return <>
     <div className="page-head"><div><h1>My Work</h1><div className="sub">{open.length} open task{open.length === 1 ? '' : 's'}{data.queue.length ? ` · ${data.queue.length} waiting in your team queue` : ''} · record your hours every working day</div></div>
       <div className="actions"><button type="button" className="btn ghost" onClick={() => setOwn(true)}><Icon n="plus" sm /> Add my own task</button><Link className="btn primary" to="/timesheet"><Icon n="clock" sm /> Fill today's timesheet</Link></div></div>
+    {cls && cls.length > 0 && <div className="card" style={{ marginBottom: 16 }}><div className="card-h"><h2><Icon n="checkCircle" /> Checklists to do ({cls.length})</h2></div>
+      <table className="t"><tbody>{cls.map((m) => <tr key={m.id}><td><b>{m.name}</b><div className="small muted">{m.label} · due {m.due.slice(11)}{m.team ? ` · ${m.team_name}` : ''}</div></td>
+        <td><span className={`badge nodot ${m.state === 'OVERDUE' ? 'b-red' : m.state === 'IN_PROGRESS' ? 'b-blue' : 'b-gray'}`}>{{ OVERDUE: 'Overdue', IN_PROGRESS: 'In progress', PENDING: 'Not started' }[m.state] || m.state}</span></td>
+        <td><Link className="btn primary sm" to={`/checklists/${m.id}/run?period=${m.period}`}>Open</Link></td></tr>)}</tbody></table></div>}
     {data.queue.length > 0 && <div className="card" style={{ marginBottom: 16 }}><div className="card-h"><h2><Icon n="users" /> Team queue - anyone in the team can pick these up</h2></div>
       <table className="t"><thead><tr><th>Task</th><th>Project</th><th>Stage</th><th>Team</th><th>Priority</th><th>Due</th><th /></tr></thead>
         <tbody>{data.queue.map((t) => <tr key={t.id}><td><Link to={`/tasks/${t.id}`}><b>{t.title}</b></Link><div className="small muted">{t.code}</div></td>

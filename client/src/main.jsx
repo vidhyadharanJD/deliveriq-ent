@@ -20,6 +20,8 @@ import { MyWork, Timesheet, Reports } from './pages/Work';
 import Chat from './pages/Chat';
 import { TaskView, AllTasks } from './pages/Tasks';
 import Leave from './pages/Leave';
+import { ChecklistList, ChecklistForm, ChecklistView, ChecklistRun } from './pages/Checklists';
+import Support from './pages/Support';
 import { WorkflowList, WorkflowForm } from './pages/Workflows';
 import { Profile, Notifications, NotFound } from './pages/Misc';
 
@@ -70,6 +72,12 @@ function App() {
         <Route path="tasks" element={<AllTasks />} />
         <Route path="tasks/:id" element={<TaskView />} />
         <Route path="timesheet" element={<Timesheet />} />
+        <Route path="checklists" element={<ChecklistList />} />
+        <Route path="checklists/new" element={<ChecklistForm />} />
+        <Route path="checklists/:id" element={<ChecklistView />} />
+        <Route path="checklists/:id/edit" element={<ChecklistForm />} />
+        <Route path="checklists/:id/run" element={<ChecklistRun />} />
+        <Route path="support" element={<Support />} />
         <Route path="leave" element={<Leave />} />
         <Route path="leave/:view" element={<Leave />} />
         <Route path="reports" element={<Reports />} />
