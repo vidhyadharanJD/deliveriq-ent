@@ -5,7 +5,7 @@ import { useAuth, isExec } from '../components/Layout';
 import StageEditor, { Chain } from '../components/StageEditor';
 import { Icon, Badge, Prio, Progress, Due, Code, Empty, Field, Loading, ErrorBox, PROJECT_STATUS, useApi, useToast, fmtDate, ago, Avatar } from '../components/ui';
 import { Kpi, Timeline } from './Dashboard';
-import { ProjectTasks } from './Work';
+import { ProjectTasks, ProjectModules } from './Tasks';
 
 const PRIOS = ['Critical', 'High', 'Medium', 'Low'];
 
@@ -153,7 +153,7 @@ export function ProjectView() {
   if (error) return <ErrorBox error={error} />;
   if (!p) return <Loading />;
   const act = async (fn, msg) => { try { await fn(); toast(msg); reload(); } catch (e) { toast(e.message, 'danger'); } };
-  const tabs = [['overview', 'Overview', 'info'], ['tasks', 'Tasks', 'list'], ['stages', 'Delivery stages', 'flow'], ['activity', 'Activity', 'activity']];
+  const tabs = [['overview', 'Overview', 'info'], ['tasks', 'Tasks', 'list'], ['modules', 'Modules', 'layers'], ['stages', 'Delivery stages', 'flow'], ['activity', 'Activity', 'activity']];
   return <>
     <div className="crumbs"><Link to="/projects">Projects</Link> / <Link to={`/clients/${p.client_id}`}>{p.client_name}</Link> / {p.code}</div>
     <div className="page-head">
@@ -179,7 +179,7 @@ export function ProjectView() {
           <div className="card"><div className="card-h"><h3><Icon n="target" sm /> Objectives &amp; deliverables</h3></div><div className="card-b"><div className="rich">{p.objectives || '—'}</div></div></div>
           <div className="card"><div className="card-h"><h3><Icon n="shield" sm /> Scope &amp; constraints</h3></div><div className="card-b"><div className="rich">{p.scope_notes || '—'}</div></div></div>
         </div>
-        <div className="note">Tasks, modules, board and documents for this project arrive in <b>Phase 2</b> of the enterprise version.</div>
+        <div className="note">Tasks (module-wise or on their own), stages, comments and documents are in the <b>Tasks</b> and <b>Modules</b> tabs.</div>
       </div>
       <div className="stack">
         <div className="card"><div className="card-h"><h3>Details</h3></div><div className="card-b"><dl className="kv" style={{ gridTemplateColumns: '110px 1fr' }}>
@@ -210,6 +210,7 @@ export function ProjectView() {
     </div>}
 
     {tab === 'tasks' && <ProjectTasks project={p} />}
+    {tab === 'modules' && <ProjectModules project={p} />}
     {tab === 'activity' && <div className="card" style={{ maxWidth: 900 }}><div className="card-h"><h2><Icon n="activity" /> Audit trail</h2></div><div className="card-b"><Timeline rows={p.activity} /></div></div>}
   </>;
 }

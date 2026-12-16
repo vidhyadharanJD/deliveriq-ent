@@ -83,3 +83,9 @@ td.num{text-align:right;white-space:nowrap}
 .modal-foot{display:flex;gap:8px;border-top:1px solid var(--line)}
 .chat-badge{position:absolute;top:-4px;right:-4px}
 @media (max-width:860px){.chat{grid-template-columns:1fr}.chat.has-room .chat-rooms{display:none}.chat:not(.has-room) .chat-main{display:none}.chat-main .back{display:inline-flex}}
+/* tasks */
+.mod-head{display:flex;align-items:center;gap:10px;background:var(--line-2);padding:8px 16px;border-top:1px solid var(--line)}
+.pre{white-space:pre-wrap}
+.step.current .dot{border-color:var(--orange);color:var(--orange)}
+.form .row.r4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.form .row.r4{grid-template-columns:1fr 1fr}}

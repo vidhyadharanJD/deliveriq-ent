@@ -437,7 +437,7 @@ test('Divisions, tasks, daily timesheet, reports, compliance and reminders', asy
   const t3 = (await call('pm1', 'POST', `/projects/${pj.id}/tasks`, { title: 'Someone else', assignee_id: ids.hr })).data;
   assert.match(t1.code, new RegExp(`^${pj.code}-T001$`));
   assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('Rate API')));
-  const mine = (await call('dev', 'GET', '/my/tasks')).data.map((t) => t.code);
+  const mine = (await call('dev', 'GET', '/my/tasks')).data.mine.map((t) => t.code);
   assert.ok(mine.includes(t1.code) && mine.includes(t2.code) && !mine.includes(t3.code));
   assert.equal((await call('dev', 'POST', `/tasks/${t1.id}/status`, { status: 'IN_PROGRESS' })).status, 200);
   assert.equal((await call('dev', 'POST', `/tasks/${t1.id}/status`, { status: 'CANCELLED' })).status, 400);
@@ -567,4 +567,92 @@ test('Chat: direct messages, groups (MD/AMD/PM only), project groups follow the 
 test('Oracle safety: tables without an id column never use RETURNING id (ORA-00904)', () => {
   for (const t of ['team_members', 'chat_members', 'leave_quota', 'app_settings', 'checklist_run_items']) assert.equal(db.hasIdColumn(t), false, t);
   for (const t of ['users', 'chat_rooms', 'chat_messages', 'tasks', 'timesheet_entries']) assert.equal(db.hasIdColumn(t), true, t);
+});
+
+test('Modules, staged tasks (route / team queue / pickup / release / complete / close), quick add, own tasks, comments, documents, All Tasks', async () => {
+  await login('md', 'md@x.com'); await login('pm1', 'pm1@x.com'); await login('pm2', 'pm2@x.com'); await login('dev', 'dev1@x.com'); await login('hr', 'hr@x.com');
+  const id = async (e) => (await db.read((c) => c.one('SELECT id FROM users WHERE email = :e', { e }))).id;
+  const [dev, dev2, pm1] = [await id('dev1@x.com'), await id('dev2@x.com'), await id('pm1@x.com')];
+  const pj = await db.read((c) => c.one("SELECT id, code, team_id FROM projects WHERE name = 'Gold Rate App'"));
+  // a team with dev1 + dev2, and the project's stages
+  await db.tx((c) => c.exec('UPDATE users SET must_change_pw = 0 WHERE id = :u', { u: dev2 }));
+  await login('dev2', 'dev2@x.com');
+  const team = (await call('md', 'POST', '/teams', { name: 'Queue Team', code: 'QTM', team_type: 'Development', member_ids: [dev, dev2] })).data.id;
+  const wf = await db.tx(async (c) => {
+    const w = await c.insert('workflows', { name: 'Build & Test', is_active: 1, created_at: new Date() });
+    for (const [i, n] of [[1, 'Build'], [2, 'Test']]) await c.insert('workflow_stages', { workflow_id: w, seq: i, name: n, require_doc: i === 2 ? 1 : 0 });
+    return w;
+  });
+
+  // modules (PM / MD only), codes M01, M02
+  assert.equal((await call('dev', 'POST', `/projects/${pj.id}/modules`, { name: 'x' })).status, 403);
+  const m1 = (await call('pm1', 'POST', `/projects/${pj.id}/modules`, { name: 'Rate Engine', kind: 'Implementation' })).data.id;
+  const m2 = (await call('pm1', 'POST', `/projects/${pj.id}/modules`, { name: 'Admin Screens' })).data.id;
+  assert.deepEqual((await call('pm1', 'GET', `/projects/${pj.id}/modules`)).data.modules.map((m) => m.code), ['M01', 'M02']);
+  assert.equal((await call('pm1', 'PUT', `/modules/${m2}`, { name: 'Admin Screens', status: 'ON_HOLD' })).status, 200);
+
+  // staged task in a module, routed to the team queue
+  const st = (await call('pm1', 'POST', `/projects/${pj.id}/tasks`, { title: 'Rate calculation', module_id: m1, flow: `wf:${wf}`, assign_type: 'team', team_id: team })).data;
+  let t = (await call('pm1', 'GET', `/tasks/${st.id}`)).data;
+  assert.equal(t.task.status, 'AWAITING_PICKUP'); assert.equal(t.task.stage_name, 'Build'); assert.equal(t.task.module_code, 'M01'); assert.equal(t.stages.length, 2);
+  assert.ok((await call('dev', 'GET', '/my/tasks')).data.queue.some((x) => x.id === st.id));
+  assert.equal((await call('hr', 'POST', `/tasks/${st.id}/pickup`)).status, 403);                  // not in the team
+  assert.equal((await call('dev', 'POST', `/tasks/${st.id}/pickup`)).status, 200);
+  assert.equal((await call('dev2', 'POST', `/tasks/${st.id}/pickup`)).status, 400);                // already taken (by dev1)
+  assert.equal((await call('dev', 'POST', `/tasks/${st.id}/release`, { note: 'busy' })).status, 200);
+  await login('dev2', 'dev2@x.com');
+  assert.equal((await call('dev2', 'POST', `/tasks/${st.id}/pickup`)).status, 200);
+  assert.equal((await call('dev2', 'POST', `/tasks/${st.id}/complete`, { note: '', hours: 2 })).status, 400);
+  assert.equal((await call('dev2', 'POST', `/tasks/${st.id}/complete`, { note: 'Built', hours: 2.5 })).status, 200);
+  t = (await call('pm1', 'GET', `/tasks/${st.id}`)).data;
+  assert.equal(t.task.status, 'PENDING_PM'); assert.equal(t.can.close, false);                       // stage 2 still to do
+  const ts = await db.read((c) => c.one('SELECT hours FROM timesheet_entries WHERE task_id = :t AND user_id = :u', { t: st.id, u: dev2 }));
+  assert.equal(Number(ts.hours), 2.5);                                                                 // stage hours went into the timesheet
+  // stage 2 (Test) requires a document
+  assert.equal((await call('pm1', 'POST', `/tasks/${st.id}/route`, { seq: 2, assign_type: 'user', user_id: dev })).status, 200);
+  assert.match((await call('dev', 'POST', `/tasks/${st.id}/complete`, { note: 'Tested', hours: 1 })).data.error, /supporting document/);
+  const up = await fetch(`${base}/api/tasks/${st.id}/documents`, { method: 'POST', body: Buffer.from('test evidence'),
+    headers: { Cookie: jars.dev, 'X-DIQ': '1', 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent('Test report.pdf') } });
+  assert.equal(up.status, 200);
+  assert.equal((await fetch(`${base}/api/tasks/${st.id}/documents`, { method: 'POST', body: Buffer.from('x'),
+    headers: { Cookie: jars.dev, 'X-DIQ': '1', 'X-Filename': 'run.exe' } })).status, 400);
+  assert.equal((await call('dev', 'POST', `/tasks/${st.id}/complete`, { note: 'Tested', hours: 1 })).status, 200);
+  assert.equal((await call('pm1', 'POST', `/tasks/${st.id}/close`)).status, 200);
+  t = (await call('pm1', 'GET', `/tasks/${st.id}`)).data;
+  assert.equal(t.task.status, 'COMPLETED'); assert.equal(t.runs.filter((r) => r.outcome === 'COMPLETED').length, 2);
+  const doc = t.documents[0];
+  const dl = await fetch(`${base}/api/documents/${doc.id}`, { headers: { Cookie: jars.pm1 } });
+  assert.equal(dl.status, 200); assert.equal(await dl.text(), 'test evidence');
+  assert.equal((await fetch(`${base}/api/documents/${doc.id}`, { headers: { Cookie: jars.pm2 } })).status, 403);
+
+  // comments notify the PM / assignee; hold / resume / cancel by the PM
+  assert.equal((await call('dev', 'POST', `/tasks/${st.id}/comments`, { body: 'All green on UAT' })).status, 200);
+  assert.equal((await call('pm1', 'GET', `/tasks/${st.id}`)).data.comments[0].body, 'All green on UAT');
+  const q = (await call('pm1', 'POST', `/projects/${pj.id}/tasks/quick`, { lines: '- Logo\n- Footer\n\n3. Favicon', module_id: m2, assignee_id: dev, due_date: '2026-12-30' })).data;
+  assert.equal(q.created, 3);
+  const qt = (await call('pm1', 'GET', `/projects/${pj.id}/tasks`)).data.tasks.filter((x) => q.codes.includes(x.code));
+  assert.deepEqual(qt.map((x) => x.title).sort(), ['Favicon', 'Footer', 'Logo']); assert.ok(qt.every((x) => x.module_id === m2 && x.assignee_id === dev && x.stage_count === 0));
+  assert.equal((await call('pm1', 'POST', `/tasks/${qt[0].id}/hold`, { action: 'hold' })).status, 200);
+  assert.equal((await call('pm1', 'POST', `/tasks/${qt[0].id}/hold`, { action: 'resume' })).status, 200);
+  assert.equal((await call('dev', 'POST', `/tasks/${qt[0].id}/hold`, { action: 'cancel' })).status, 403);
+  assert.equal((await call('pm1', 'POST', `/tasks/${qt[0].id}/hold`, { action: 'cancel' })).status, 200);
+
+  // own tasks from the timesheet: only projects you work on; PM notified; then fill hours
+  const mine = (await call('dev', 'GET', '/my/projects')).data;
+  assert.ok(mine.some((p) => p.id === pj.id && p.modules.some((m) => m.id === m1)));
+  const other = (await call('md', 'POST', '/projects', { name: 'Secret Proj', client_id: 1, workflow_id: 1 })).data.id;
+  assert.equal((await call('dev', 'POST', '/my/tasks', { project_id: other, title: 'x' })).status, 403);
+  const own = (await call('dev', 'POST', '/my/tasks', { project_id: pj.id, module_id: m1, title: 'Fixed rounding bug found in UAT' })).data;
+  const ownT = (await call('dev', 'GET', `/tasks/${own.id}`)).data.task;
+  assert.equal(ownT.self_added, true); assert.equal(ownT.assignee_id, dev); assert.equal(ownT.status, 'IN_PROGRESS');
+  assert.ok((await call('pm1', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('added their own task')));
+  assert.equal((await call('dev', 'PUT', '/timesheet', { date: require('../src/workdays').istToday(), entries: [{ task_id: own.id, hours: 1.5, note: 'rounding' }] })).status, 200);
+
+  // All Tasks list: filters + scope
+  const all = (await call('md', 'GET', `/tasks?project_id=${pj.id}&module_id=${m2}`)).data;
+  assert.equal(all.length, 3);
+  assert.equal((await call('md', 'GET', '/tasks?self=1')).data.length, 1);
+  assert.ok((await call('md', 'GET', '/tasks?q=rounding')).data.length === 1);
+  assert.ok((await call('pm2', 'GET', `/tasks?project_id=${pj.id}`)).data.length === 0);            // not their project
+  assert.equal((await call('dev', 'POST', `/tasks/${st.id}/status`, { status: 'COMPLETED' })).status, 400);  // staged: no direct status
 });

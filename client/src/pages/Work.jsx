@@ -1,47 +1,47 @@
-/* My Work (tasks), My Timesheet, Reports, the project Tasks tab and client Divisions. */
+/* My Work (my tasks + team queue), My Timesheet, Reports and client Divisions. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api';
 import { useAuth } from '../components/Layout';
 import { Icon, Badge, Prio, Due, Empty, Field, Loading, ErrorBox, useApi, useToast, fmtDate } from '../components/ui';
+import { TaskStatus, AddOwnTask } from './Tasks';
 
 export const WSTATUS = { NEW: ['Open', 'gray'], IN_PROGRESS: ['In progress', 'blue'], ON_HOLD: ['On hold', 'amber'], COMPLETED: ['Completed', 'green'],
   CANCELLED: ['Cancelled', 'red'], AWAITING_PICKUP: ['In team queue', 'amber'], PENDING_PM: ['Awaiting PM', 'purple'] };
-const MINE = ['NEW', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'];
-const ALL = ['NEW', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
 const h2 = (n) => (Math.round(Number(n || 0) * 100) / 100).toString();
-
-function StatusSelect({ task, manager, onDone }) {
-  const toast = useToast();
-  const opts = manager ? ALL : MINE;
-  const change = async (e) => {
-    try { await api.post(`/tasks/${task.id}/status`, { status: e.target.value }); toast(`${task.code}: ${WSTATUS[e.target.value][0]}`); onDone(); } catch (x) { toast(x.message, 'danger'); }
-  };
-  return <select className="mini-select" value={task.status} onChange={change}>{opts.includes(task.status) ? null : <option value={task.status}>{(WSTATUS[task.status] || [task.status])[0]}</option>}
-    {opts.map((s) => <option key={s} value={s}>{WSTATUS[s][0]}</option>)}</select>;
-}
 
 /* ------------------------------------------------------------------ My Work */
 export function MyWork() {
+  const toast = useToast();
   const { data, error, reload } = useApi('/my/tasks');
+  const [own, setOwn] = useState(false);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  const open = data.filter((t) => t.status !== 'COMPLETED');
-  const done = data.filter((t) => t.status === 'COMPLETED');
+  const open = data.mine.filter((t) => t.status !== 'COMPLETED');
+  const done = data.mine.filter((t) => t.status === 'COMPLETED');
+  const pick = async (t) => { try { await api.post(`/tasks/${t.id}/pickup`); toast(`${t.code} is yours now.`); reload(); } catch (x) { toast(x.message, 'danger'); } };
+  const cols = <thead><tr><th>Task</th><th>Project</th><th>Stage</th><th>Priority</th><th>Due</th><th>Hours</th><th>Status</th></tr></thead>;
   const row = (t) => <tr key={t.id}>
-    <td><b>{t.title}</b><div className="small muted">{t.code}</div></td>
+    <td><Link to={`/tasks/${t.id}`}><b>{t.title}</b></Link><div className="small muted">{t.code}{t.module_code ? ` · ${t.module_code} ${t.module_name}` : ''}{t.self_added ? ' · self-added' : ''}</div></td>
     <td><Link to={`/projects/${t.project_id}`}>{t.project_name}</Link><div className="small muted">{t.client_name}{t.division_name ? ` · ${t.division_name}` : ''}</div></td>
+    <td className="small">{t.stage_count ? <><b>{t.stage_name}</b> <span className="muted">{t.current_seq}/{t.stage_count}</span></> : <span className="muted">Simple</span>}</td>
     <td><Prio p={t.priority} /></td><td><Due d={t.due_date} done={t.status === 'COMPLETED'} /></td>
     <td className="num">{h2(t.hours_logged)}{t.est_hours ? <span className="muted"> / {h2(t.est_hours)}</span> : null} h</td>
-    <td><StatusSelect task={t} onDone={reload} /></td></tr>;
+    <td>{t.stage_count && t.status === 'IN_PROGRESS' ? <Link className="btn primary sm" to={`/tasks/${t.id}`}>Complete stage</Link> : <TaskStatus t={t} mine onDone={reload} />}</td></tr>;
   return <>
-    <div className="page-head"><div><h1>My Work</h1><div className="sub">{open.length} open task{open.length === 1 ? '' : 's'} · record your hours every working day</div></div>
-      <div className="actions"><Link className="btn primary" to="/timesheet"><Icon n="clock" sm /> Fill today's timesheet</Link></div></div>
-    <div className="card"><div className="card-h"><h2><Icon n="list" /> Open tasks</h2></div>
-      {open.length ? <table className="t"><thead><tr><th>Task</th><th>Project</th><th>Priority</th><th>Due</th><th>Hours</th><th>Status</th></tr></thead><tbody>{open.map(row)}</tbody></table>
-        : <div className="card-b"><Empty icon="check">No open tasks. Your project manager assigns tasks from the project's Tasks tab.</Empty></div>}</div>
+    <div className="page-head"><div><h1>My Work</h1><div className="sub">{open.length} open task{open.length === 1 ? '' : 's'}{data.queue.length ? ` · ${data.queue.length} waiting in your team queue` : ''} · record your hours every working day</div></div>
+      <div className="actions"><button type="button" className="btn ghost" onClick={() => setOwn(true)}><Icon n="plus" sm /> Add my own task</button><Link className="btn primary" to="/timesheet"><Icon n="clock" sm /> Fill today's timesheet</Link></div></div>
+    {data.queue.length > 0 && <div className="card" style={{ marginBottom: 16 }}><div className="card-h"><h2><Icon n="users" /> Team queue - anyone in the team can pick these up</h2></div>
+      <table className="t"><thead><tr><th>Task</th><th>Project</th><th>Stage</th><th>Team</th><th>Priority</th><th>Due</th><th /></tr></thead>
+        <tbody>{data.queue.map((t) => <tr key={t.id}><td><Link to={`/tasks/${t.id}`}><b>{t.title}</b></Link><div className="small muted">{t.code}</div></td>
+          <td>{t.project_name}<div className="small muted">{t.client_name}</div></td><td className="small">{t.stage_name || 'Simple'}</td><td>{t.team_name}</td>
+          <td><Prio p={t.priority} /></td><td><Due d={t.due_date} /></td><td><button type="button" className="btn primary sm" onClick={() => pick(t)}><Icon n="hand" sm /> Pick up</button></td></tr>)}</tbody></table></div>}
+    <div className="card"><div className="card-h"><h2><Icon n="list" /> My open tasks</h2></div>
+      {open.length ? <table className="t">{cols}<tbody>{open.map(row)}</tbody></table>
+        : <div className="card-b"><Empty icon="check">No open tasks. Your project manager assigns tasks - or add your own task for work you are doing on a project.</Empty></div>}</div>
     {done.length > 0 && <div className="card" style={{ marginTop: 16 }}><div className="card-h"><h3>Completed in the last 14 days</h3></div>
       <table className="t"><tbody>{done.map(row)}</tbody></table></div>}
+    {own && <AddOwnTask onClose={() => setOwn(false)} onAdded={() => { setOwn(false); reload(); }} />}
   </>;
 }
 
@@ -53,6 +53,7 @@ export function Timesheet() {
   const { data, error, reload } = useApi('/timesheet' + qs({ date }), [date]);
   const [vals, setVals] = useState({});
   const [busy, setBusy] = useState(false);
+  const [own, setOwn] = useState(false);
   useEffect(() => {
     if (!data) return;
     const v = {};
@@ -75,7 +76,9 @@ export function Timesheet() {
   const ro = !data.editable;
   return <>
     <div className="page-head"><div><h1>My Timesheet</h1>
-      <div className="sub">Hours per task. You can fill today, yesterday and the last working day. Monday-Friday: a reminder at 5:30 PM, and your reporting manager is told the next morning if a day is empty. Saturday is optional.</div></div></div>
+      <div className="sub">Hours per task. You can fill today, yesterday and the last working day. Monday-Friday: a reminder at 5:30 PM, and your reporting manager is told the next morning if a day is empty. Saturday is optional.</div></div>
+      <div className="actions"><button type="button" className="btn ghost" onClick={() => setOwn(true)}><Icon n="plus" sm /> Add my own task</button></div></div>
+    {own && <AddOwnTask onClose={() => setOwn(false)} onAdded={() => { setOwn(false); reload(); }} />}
     <div className="grid g-main">
       <div className="card">
         <div className="card-h"><h2><Icon n="clock" /> {data.label}{!data.working && <span className="badge b-gray nodot" style={{ marginLeft: 8 }}>Not a working day</span>}</h2>
@@ -84,12 +87,12 @@ export function Timesheet() {
         {ro && <div className="card-b"><div className="note o"><Icon n="key" sm /> This day can no longer be changed.</div></div>}
         {data.tasks.length ? <table className="t ts-table"><thead><tr><th>Task</th><th style={{ width: 110 }}>Hours</th><th>What I did</th></tr></thead>
           <tbody>{data.tasks.map((t) => <tr key={t.id}>
-            <td><b>{t.title}</b><div className="small muted">{t.project_code} · {t.client_name}{t.division_name ? ` · ${t.division_name}` : ''}</div>
+            <td><b>{t.title}</b>{Number(t.self_added) ? <span className="chip" style={{ marginLeft: 6 }}>self-added</span> : null}<div className="small muted">{t.project_code}{t.module_code ? ` › ${t.module_code}` : ''} · {t.client_name}{t.division_name ? ` · ${t.division_name}` : ''}</div>
               <div className="small"><Badge map={WSTATUS} v={t.status} /></div></td>
             <td><input type="number" min="0" max="16" step="0.25" placeholder="0" disabled={ro} value={(vals[t.id] || {}).hours || ''} onChange={set(t.id, 'hours')} /></td>
             <td><input type="text" maxLength={1000} placeholder="Short note (optional)" disabled={ro} value={(vals[t.id] || {}).note || ''} onChange={set(t.id, 'note')} /></td>
           </tr>)}</tbody></table>
-          : <div className="card-b"><Empty icon="list">You have no open tasks. Ask your project manager to assign your work as tasks.</Empty></div>}
+          : <div className="card-b"><Empty icon="list">You have no open tasks. Use <b>Add my own task</b> above for work you are doing on a project, or ask your project manager to assign it.</Empty></div>}
         <div className="card-b bulk-foot"><div><b>Total: {h2(total)} h</b>{total > 24 && <span className="err-list"> - more than 24 hours</span>}</div>
           {!ro && data.tasks.length > 0 && <button type="button" className="btn primary" disabled={busy || total > 24} onClick={save}><Icon n="check" sm /> {busy ? 'Saving…' : 'Save timesheet'}</button>}</div>
       </div>
@@ -154,47 +157,6 @@ export function Reports() {
         ['Missed dates', 'missed', (r) => <span className="small">{r.missed.slice(0, 6).map((d) => fmtDate(d)).join(', ')}{r.missed.length > 6 ? ` +${r.missed.length - 6} more` : ''}</span>], ['Hours', 'hours']]} />)}
     </>}</div>
   </>;
-}
-
-/* ------------------------------------------------------------------ Project Tasks tab */
-const EMPTY_TASK = { title: '', assignee_id: '', due_date: '', est_hours: '', priority: 'Medium', description: '' };
-export function ProjectTasks({ project }) {
-  const toast = useToast();
-  const { data, error, reload } = useApi(`/projects/${project.id}/tasks`);
-  const { data: people } = useApi('/people');
-  const [form, setForm] = useState(null);
-  if (error) return <ErrorBox error={error} />;
-  if (!data) return <Loading />;
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const save = async (e) => {
-    e.preventDefault();
-    try {
-      if (form.id) await api.put(`/tasks/${form.id}`, form); else await api.post(`/projects/${project.id}/tasks`, form);
-      toast(form.id ? 'Task saved.' : 'Task added.'); setForm(null); reload();
-    } catch (x) { toast(x.message, 'danger'); }
-  };
-  return <div className="card">
-    <div className="card-h"><h2><Icon n="list" /> Tasks <span className="muted small">({data.tasks.length})</span></h2>
-      {data.can_manage && !form && <button type="button" className="btn primary sm" onClick={() => setForm({ ...EMPTY_TASK })}><Icon n="plus" sm /> Add task</button>}</div>
-    {form && <form className="card-b form task-form" onSubmit={save}>
-      <div className="row"><Field label="Task" req><input type="text" required maxLength={200} value={form.title} onChange={set('title')} placeholder="e.g. Rate API integration" /></Field>
-        <Field label="Assign to"><select value={form.assignee_id || ''} onChange={set('assignee_id')}><option value="">— Not assigned —</option>{(people || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field></div>
-      <div className="row r3"><Field label="Due date"><input type="date" value={form.due_date || ''} onChange={set('due_date')} /></Field>
-        <Field label="Estimated hours"><input type="number" min="0" step="0.5" value={form.est_hours ?? ''} onChange={set('est_hours')} /></Field>
-        <Field label="Priority"><select value={form.priority} onChange={set('priority')}>{['Low', 'Medium', 'High', 'Critical'].map((p) => <option key={p}>{p}</option>)}</select></Field></div>
-      <Field label="Details"><textarea rows={3} value={form.description || ''} onChange={set('description')} /></Field>
-      <div className="actions"><button className="btn primary"><Icon n="check" sm /> {form.id ? 'Save task' : 'Add task'}</button><button type="button" className="btn ghost" onClick={() => setForm(null)}>Cancel</button></div>
-    </form>}
-    {data.tasks.length ? <table className="t"><thead><tr><th>Task</th><th>Assignee</th><th>Due</th><th>Hours</th><th>Status</th>{data.can_manage && <th />}</tr></thead>
-      <tbody>{data.tasks.map((t) => <tr key={t.id}>
-        <td><b>{t.title}</b><div className="small muted">{t.code}</div></td><td>{t.assignee_name || <span className="muted">Not assigned</span>}</td>
-        <td><Due d={t.due_date} done={t.status === 'COMPLETED'} /></td>
-        <td className="num">{h2(t.hours_logged)}{t.est_hours ? <span className="muted"> / {h2(t.est_hours)}</span> : null} h</td>
-        <td>{data.can_manage ? <StatusSelect task={t} manager onDone={reload} /> : <Badge map={WSTATUS} v={t.status} />}</td>
-        {data.can_manage && <td><button type="button" className="btn ghost sm" onClick={() => setForm({ ...t, assignee_id: t.assignee_id || '', est_hours: t.est_hours ?? '' })}><Icon n="edit" sm /></button></td>}
-      </tr>)}</tbody></table>
-      : !form && <div className="card-b"><Empty icon="list">No tasks yet.{data.can_manage ? ' Add tasks and assign them - people record their hours against them every day.' : ''}</Empty></div>}
-  </div>;
 }
 
 /* ------------------------------------------------------------------ Client divisions */

@@ -18,6 +18,7 @@ import BulkPeople from './pages/BulkPeople';
 import FaceCallback from './pages/FaceCallback';
 import { MyWork, Timesheet, Reports } from './pages/Work';
 import Chat from './pages/Chat';
+import { TaskView, AllTasks } from './pages/Tasks';
 import { WorkflowList, WorkflowForm } from './pages/Workflows';
 import { Profile, Notifications, NotFound } from './pages/Misc';
 
@@ -65,6 +66,8 @@ function App() {
         <Route path="workflows/:id/edit" element={<WorkflowForm />} />
         <Route path="chat" element={<Chat />} />
         <Route path="my-work" element={<MyWork />} />
+        <Route path="tasks" element={<AllTasks />} />
+        <Route path="tasks/:id" element={<TaskView />} />
         <Route path="timesheet" element={<Timesheet />} />
         <Route path="reports" element={<Reports />} />
         <Route path="profile" element={<Profile />} />

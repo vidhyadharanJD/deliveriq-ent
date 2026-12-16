@@ -204,6 +204,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at TIMESTAMP(0) NOT NULL,
   updated_at TIMESTAMP(0) NOT NULL,
   completed_at TIMESTAMP(0),
+  self_added NUMBER(1) DEFAULT 0 NOT NULL,
   CONSTRAINT pk_tasks PRIMARY KEY (id),
   CONSTRAINT fk_tasks_project_id FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
   CONSTRAINT fk_tasks_module_id FOREIGN KEY (module_id) REFERENCES modules(id) ON DELETE SET NULL,
@@ -211,7 +212,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   CONSTRAINT ck_tasks_due_date_fmt CHECK (due_date IS NULL OR REGEXP_LIKE(due_date, '^\d{4}-\d{2}-\d{2}$')),
   CONSTRAINT ck_tasks_status_v CHECK (status IN ('NEW','AWAITING_PICKUP','IN_PROGRESS','PENDING_PM','ON_HOLD','COMPLETED','CANCELLED')),
   CONSTRAINT fk_tasks_assignee_id FOREIGN KEY (assignee_id) REFERENCES users(id) ON DELETE SET NULL,
-  CONSTRAINT fk_tasks_team_id FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL
+  CONSTRAINT fk_tasks_team_id FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL,
+  CONSTRAINT ck_tasks_self_added CHECK (self_added IN (0,1))
 );
 
 CREATE TABLE IF NOT EXISTS task_stages (

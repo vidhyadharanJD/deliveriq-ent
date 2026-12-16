@@ -69,6 +69,7 @@ T.tasks = {
   status: "s:16|nn d=NEW ck=status IN ('NEW','AWAITING_PICKUP','IN_PROGRESS','PENDING_PM','ON_HOLD','COMPLETED','CANCELLED')",
   assignee_id: 'fk:users|del=null', team_id: 'fk:teams|del=null', created_by: 'int', created_at: 'ts|nn', updated_at: 'ts|nn',
   completed_at: 'ts',
+  self_added: 'bool|nn d=0',       // created by the employee from the timesheet (PM is notified)
 };
 T.task_stages = {
   id: 'id', task_id: 'fk:tasks|nn del=cascade', seq: 'int|nn', name: 's:120|nn', description: 's:1000',

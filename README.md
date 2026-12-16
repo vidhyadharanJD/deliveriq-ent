@@ -66,6 +66,17 @@ reporting manager is told. Clients can have divisions (e.g. Titan: Jewellery, Wa
 Reports (MD/AMD/HR all, PM own projects, employee own hours): by person, project, client & division, task, detail and
 timesheet compliance, with Excel download.
 
+**Modules and the full task flow** (merged from the Python DeliverIQ): a project has **Modules** (M01, M02 … with type, target,
+status, progress) and **Tasks** grouped by module or on their own. Add one task, or **Quick add** (one task per line). A task is
+*simple* (one person, status Open → In progress → Completed) or follows **stages** (the project's workflow, any workflow, or one
+step): the PM routes each stage to a person or a **team queue**; anyone in the team **picks it up** (or releases it back); the assignee
+**completes the stage** with a note and hours (the hours go into that day's timesheet; a stage can demand a document first); the PM
+routes the next stage, sends one back, or **closes** the task. Hold / resume / cancel, comments, documents (25 MB, program files
+refused), stage history and audit on the task page. **All Tasks** lists every task you may see with filters (status, project,
+module, person, team queue, overdue / next 7 days, self-added, search). **My Work** shows your team queue with Pick up.
+**Own tasks**: from Timesheet or My Work, "Add my own task" puts a self-added task on an active project you work on (you manage it,
+your team delivers it, or you have tasks there), assigned to you; the PM is notified.
+
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
 Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;
