@@ -796,3 +796,74 @@ test('Support roster: shifts, assign (leave check), on duty now, grid, end', asy
   assert.equal(s.entries.filter((x) => x.team_id === team).length, 0);
   assert.equal((await call('pm2', 'POST', '/support/shifts', { team_id: team, action: 'delete', shift_id: shifts[1].id })).status, 200);   // team has no manager -> any PM
 });
+
+test('Follow-up sheets: CSV preview + import (types, people, dates), grid edit, bulk, schema, my follow-ups, export; workload', async () => {
+  for (const [w, e] of [['md', 'md@x.com'], ['hr', 'hr@x.com'], ['pm1', 'pm1@x.com'], ['pm2', 'pm2@x.com'], ['dev', 'dev1@x.com']]) await login(w, e);
+  const S = require('../src/routes/sheets');
+  assert.equal(S.parseDate('05/03/2027'), '2027-03-05'); assert.equal(S.parseDate('5-Mar-27'), '2027-03-05'); assert.equal(S.parseDate('later'), null);
+  assert.equal(S.guessType('Owner', ['Arun']), 'person'); assert.equal(S.guessType('ETA', ['01/02/2027', '03/02/2027']), 'date');
+  assert.deepEqual(S.parseCsv('a;b\n"x;1";2\n'), [['a', 'b'], ['x;1', '2']]);
+  const pj = await db.read((c) => c.one("SELECT id FROM projects WHERE name = 'Gold Rate App'"));
+  const csv = 'UAT tracker,,,\nItem,Owner,Status,Due date,Remarks\nLogin screen,Arun,Open,05/01/2027,\nRate API,Unknown Person,In Progress,10-Jan-2027,waiting for client\nReports,arun,Done,,\n';
+  const up = (path, who, q = '') => fetch(`${base}/api${path}${q}`, { method: 'POST', body: Buffer.from(csv), headers: { Cookie: jars[who], 'X-DIQ': '1', 'X-Filename': 'uat.csv' } }).then(async (r) => ({ status: r.status, data: await r.json() }));
+  assert.equal((await up(`/projects/${pj.id}/sheets/preview`, 'pm2')).status, 403);
+  const pv = await up(`/projects/${pj.id}/sheets/preview`, 'pm1');
+  assert.equal(pv.status, 200);
+  const b = pv.data.books[0];
+  assert.equal(b.header_row, 1); assert.deepEqual(b.guesses, ['text', 'person', 'status', 'date', 'longtext']); assert.deepEqual(b.unmatched, ['Unknown Person']);
+  const cfg = { ws: 0, header: 1, name: 'UAT tracker', columns: b.headers.map((label, index) => ({ index, label, type: b.guesses[index] })) };
+  const im = await up(`/projects/${pj.id}/sheets/import`, 'pm1', `?cfg=${encodeURIComponent(JSON.stringify(cfg))}`);
+  assert.equal(im.status, 200); assert.equal(im.data.rows, 3);
+  const sid = im.data.id;
+  let v = (await call('pm1', 'GET', `/sheets/${sid}`)).data;
+  const dev = (await db.read((c) => c.one("SELECT id FROM users WHERE email = 'dev1@x.com'"))).id;
+  assert.equal(v.rows[0].data.c2, `u:${dev}`); assert.equal(v.rows[0].data.c4, '2027-01-05'); assert.equal(v.rows[1].data.c2, 'Unknown Person');
+  assert.equal(v.rows[0].assignee_id, dev); assert.equal(v.can_edit, true); assert.ok(v.sheet.name === 'UAT tracker');
+  // assignee: sees only own rows, updates status (note appended to Remarks), PM notified; cannot edit cells
+  const mine = (await call('dev', 'GET', '/my/followups')).data;
+  assert.equal(mine.length, 1); assert.equal(mine[0].title, 'Login screen'); assert.equal(mine[0].due, '2027-01-05');      // "Done" row excluded
+  assert.equal((await call('dev', 'GET', `/sheets/${sid}`)).data.rows.length, 2);
+  assert.equal((await call('dev', 'POST', `/sheetrows/${mine[0].id}/status`, { status: 'Done', note: 'Signed off' })).status, 200);
+  assert.equal((await call('dev', 'PUT', `/sheets/${sid}/rows/${mine[0].id}`, { values: { c1: 'x' } })).status, 403);
+  v = (await call('pm1', 'GET', `/sheets/${sid}`)).data;
+  assert.equal(v.rows[0].status, 'Done'); assert.match(v.rows[0].data.c5, /Arun: Signed off/);
+  assert.ok((await call('pm1', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('to Done in UAT tracker')));
+  // PM edits: assign a row (notifies), add row after the first, move, bulk status, rows -> tasks
+  assert.equal((await call('pm1', 'PUT', `/sheets/${sid}/rows/${v.rows[1].id}`, { values: { c2: `u:${dev}`, c3: 'In Progress' } })).data.row.assignee_id, dev);
+  assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('assigned you a follow-up item in UAT tracker: Rate API')));
+  const add = (await call('pm1', 'POST', `/sheets/${sid}/rows`, { after: v.rows[0].id })).data;
+  assert.equal(add.rows[1].id, add.id); assert.equal(add.rows.length, 4);
+  assert.equal((await call('pm1', 'POST', `/sheets/${sid}/move`, { id: add.id, dir: 'up' })).data.rows[0].id, add.id);
+  await call('pm1', 'PUT', `/sheets/${sid}/rows/${add.id}`, { values: { c1: 'Performance test', c4: '2027-01-20' } });
+  const bk = (await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id, v.rows[1].id], action: 'task' })).data;
+  assert.equal(bk.created, 2);
+  const tk = await db.read((c) => c.query("SELECT title, assignee_id, due_date FROM tasks WHERE title IN ('Performance test', 'Rate API') AND description LIKE '%follow-up sheet%' ORDER BY title"));
+  assert.deepEqual(tk.map((t) => [t.title, t.assignee_id, t.due_date]), [['Performance test', null, '2027-01-20'], ['Rate API', dev, '2027-01-10']]);
+  assert.equal((await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id], action: 'task' })).data.created, 0);     // only once
+  assert.equal((await call('pm1', 'POST', `/sheets/${sid}/bulk`, { ids: [add.id], action: 'status', value: 'Blocked' })).data.rows[0].status, 'Blocked');
+  // schema: rename, retype Remarks -> text, add a column, drop Due; person column turned to text shows names
+  const cols = v.sheet.cols;
+  assert.equal((await call('pm1', 'PUT', `/sheets/${sid}/schema`, { name: 'UAT', statuses: ['Open', 'Blocked', 'Done'],
+    cols: [cols[0], { ...cols[1], type: 'text' }, cols[2], { label: 'Priority', type: 'text' }] })).status, 200);
+  v = (await call('pm1', 'GET', `/sheets/${sid}`)).data;
+  assert.equal(v.sheet.name, 'UAT'); assert.deepEqual(v.sheet.cols.map((x) => x.key), ['c1', 'c2', 'c3', 'c6']);
+  assert.equal(v.rows.find((r) => r.data.c1 === 'Login screen').data.c2, 'Arun'); assert.equal(v.rows[0].assignee_id, null);
+  // export, list, blank sheet, delete
+  const xl = await fetch(`${base}/api/sheets/${sid}/export`, { headers: { Cookie: jars.hr } });
+  assert.equal(xl.status, 200); assert.ok((await xl.arrayBuffer()).byteLength > 1000);
+  assert.ok((await call('hr', 'GET', '/sheets')).data.sheets.some((x) => x.id === sid && x.total === 4));
+  assert.equal((await call('pm2', 'GET', '/sheets')).data.sheets.length, 0);
+  const blank = (await call('pm1', 'POST', `/projects/${pj.id}/sheets`, { name: 'Go-live' })).data.id;
+  assert.equal((await call('pm1', 'GET', `/sheets/${blank}`)).data.rows.length, 5);
+  assert.equal((await call('pm2', 'DELETE', `/sheets/${blank}`)).status, 403);
+  assert.equal((await call('pm1', 'DELETE', `/sheets/${blank}`)).status, 200);
+
+  // workload
+  assert.equal((await call('dev', 'GET', '/workload')).status, 403);
+  const wl = (await call('md', 'GET', '/workload?days=30')).data;
+  const me = wl.rows.find((r) => r.id === dev);
+  assert.ok(me.active >= 1); assert.ok(['AVAILABLE', 'BUSY', 'OVER'].includes(me.level));
+  assert.ok((await call('pm1', 'GET', '/workload')).data.rows.some((r) => r.id === dev));            // reportee
+  assert.equal((await call('pm2', 'GET', `/workload/${dev}`)).status, 403);
+  assert.ok((await call('pm1', 'GET', `/workload/${dev}`)).data.tasks.length >= 1);
+});

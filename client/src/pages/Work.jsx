@@ -5,6 +5,7 @@ import { api, qs } from '../api';
 import { useAuth } from '../components/Layout';
 import { Icon, Badge, Prio, Due, Empty, Field, Loading, ErrorBox, useApi, useToast, fmtDate } from '../components/ui';
 import { TaskStatus, AddOwnTask } from './Tasks';
+import { MyFollowups } from './Sheets';
 
 export const WSTATUS = { NEW: ['Open', 'gray'], IN_PROGRESS: ['In progress', 'blue'], ON_HOLD: ['On hold', 'amber'], COMPLETED: ['Completed', 'green'],
   CANCELLED: ['Cancelled', 'red'], AWAITING_PICKUP: ['In team queue', 'amber'], PENDING_PM: ['Awaiting PM', 'purple'] };
@@ -44,6 +45,7 @@ export function MyWork() {
     <div className="card"><div className="card-h"><h2><Icon n="list" /> My open tasks</h2></div>
       {open.length ? <table className="t">{cols}<tbody>{open.map(row)}</tbody></table>
         : <div className="card-b"><Empty icon="check">No open tasks. Your project manager assigns tasks - or add your own task for work you are doing on a project.</Empty></div>}</div>
+    <MyFollowups />
     {done.length > 0 && <div className="card" style={{ marginTop: 16 }}><div className="card-h"><h3>Completed in the last 14 days</h3></div>
       <table className="t"><tbody>{done.map(row)}</tbody></table></div>}
     {own && <AddOwnTask onClose={() => setOwn(false)} onAdded={() => { setOwn(false); reload(); }} />}

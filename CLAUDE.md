@@ -118,12 +118,18 @@ per period (unique), created on first open; team take = UPDATE ... WHERE started
 OVERDUE/MISSED computed from due time (IST). Removed items are is_active=0 (old runs keep them).
 `routes/support.js`: support_shifts per team, support_roster entries (newest per client scope wins), on duty uses IST clock.
 
+## Follow-up sheets & workload
+`routes/sheets.js`: sheets.columns_json [{key c1.., label, type}] + statuses_json; sheet_rows.data_json {key: value}; person values are
+'u:<id>' or free text; the FIRST status/person column is mirrored to sheet_rows.status / assignee_id (syncRow - always go through it).
+Import = preview (nothing stored) then import with ?cfg= JSON, same file re-sent. isDone() decides "done" statuses.
+`routes/workload.js`: loadMap() levels; route param is :person (":uid" is an Oracle reserved bind - the safety test catches it).
+
 ## Chat
 `server/src/routes/chat.js`: chat_rooms (DM with dm_key 'minId-maxId', GROUP, PROJECT), chat_members (last_read_id = unread),
 chat_messages. Group create: MD/AMD/PM. Project rooms synced by syncAll() at most once a minute (on /chat/rooms and /chat/unread).
 Client polls /chat/rooms/:id/messages?after= every 3 s (no websockets - works with both pm2 processes).
 
 ## Roadmap (merge of the Python DeliverIQ, one deploy per step)
-Done: 1 modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks · 2 leave & WFH · 3 checklists + support roster.
-Next: 4 follow-up sheets + workload · 5 AI assistant (Ollama) + data migration.
+Done: 1 modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks · 2 leave & WFH · 3 checklists + support roster ·
+4 follow-up sheets + workload. Next: 5 AI assistant (Ollama) + data migration.
 The Python version (`/u01/python/deliveriq/app/app.py`) is the functional reference for these.

@@ -6,6 +6,7 @@ import StageEditor, { Chain } from '../components/StageEditor';
 import { Icon, Badge, Prio, Progress, Due, Code, Empty, Field, Loading, ErrorBox, PROJECT_STATUS, useApi, useToast, fmtDate, ago, Avatar } from '../components/ui';
 import { Kpi, Timeline } from './Dashboard';
 import { ProjectTasks, ProjectModules } from './Tasks';
+import { ProjectSheets } from './Sheets';
 
 const PRIOS = ['Critical', 'High', 'Medium', 'Low'];
 
@@ -153,7 +154,7 @@ export function ProjectView() {
   if (error) return <ErrorBox error={error} />;
   if (!p) return <Loading />;
   const act = async (fn, msg) => { try { await fn(); toast(msg); reload(); } catch (e) { toast(e.message, 'danger'); } };
-  const tabs = [['overview', 'Overview', 'info'], ['tasks', 'Tasks', 'list'], ['modules', 'Modules', 'layers'], ['stages', 'Delivery stages', 'flow'], ['activity', 'Activity', 'activity']];
+  const tabs = [['overview', 'Overview', 'info'], ['tasks', 'Tasks', 'list'], ['modules', 'Modules', 'layers'], ['sheets', 'Follow-up sheets', 'sheet'], ['stages', 'Delivery stages', 'flow'], ['activity', 'Activity', 'activity']];
   return <>
     <div className="crumbs"><Link to="/projects">Projects</Link> / <Link to={`/clients/${p.client_id}`}>{p.client_name}</Link> / {p.code}</div>
     <div className="page-head">
@@ -211,6 +212,7 @@ export function ProjectView() {
 
     {tab === 'tasks' && <ProjectTasks project={p} />}
     {tab === 'modules' && <ProjectModules project={p} />}
+    {tab === 'sheets' && <ProjectSheets project={p} />}
     {tab === 'activity' && <div className="card" style={{ maxWidth: 900 }}><div className="card-h"><h2><Icon n="activity" /> Audit trail</h2></div><div className="card-b"><Timeline rows={p.activity} /></div></div>}
   </>;
 }

@@ -60,6 +60,8 @@ jobs:
                 const CLR=require('./src/routes/checklists'); const mdu = await db.read((c)=>c.one("SELECT id, role_code, name FROM users WHERE role_code = 'MD' FETCH FIRST 1 ROWS ONLY"));
                 const due2 = mdu ? await db.read((c)=>CLR.myDue(c, mdu)) : []; const sh = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM support_shifts'));
                 console.log('CHECKLIST/ROSTER CHECK OK: due for MD', due2.length, '| shifts', sh.n);
+                const WL=require('./src/routes/workload'); const lm = await db.read((c)=>WL.loadMap(c)); const sc = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM sheets'));
+                console.log('SHEETS/WORKLOAD CHECK OK: sheets', sc.n, '| load of user', u1.id, lm.get(u1.id).label);
                 console.log('TASK CHECK OK: tasks read', tk.length, '| modules', mods.n, '| self-added', self.n);
                 console.log('READ CHECK OK: compliance rows', comp.rows.length, '| people due today', due.length, '| holidays', hol.size, '| chat rooms after project sync', rooms.n);
               } catch(e){ console.log('READ CHECK FAILED:', e.message); process.exitCode=1; }

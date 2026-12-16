@@ -95,6 +95,16 @@ optionally per client, for a date range (people on leave are refused). "On duty 
 midnight count from the evening they started), a 7-day grid that shows gaps, and ending assignments. Managed by MD/AMD/HR and
 the team's manager; everyone sees it.
 
+**Follow-up Sheets** (menu, and a project tab): import a client's Excel / CSV tracker (pick the worksheet and header row; column types
+text / long text / number / date / status / person are guessed; owner names and e-mails are matched to DeliverIQ users; dates in
+Indian formats are understood) or start a blank tracker. Edit in a grid (saves per cell), filter, add / move rows, bulk status /
+assign / delete, turn rows into tasks (owner and due date carried over), change columns and status values, export to Excel. People
+see their rows under My Work > My follow-up items and update the status there (the PM is told). PM of the project and MD/AMD edit; HR views.
+
+**Workload** (MD/AMD/HR all; PM their people): Free / Available / Busy / Overloaded / On leave per person from open tasks, open
+estimated hours and open follow-up rows (thresholds LOAD_BUSY, LOAD_OVER, HOURS_OVER in deliveriq.env), with overdue / high / on-hold
+counts and what each person delivered in the last 7/30/90 days (stages, tasks, hours). Click a name for their open work.
+
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
 Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;

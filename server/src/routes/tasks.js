@@ -572,4 +572,4 @@ router.post('/my/tasks', h(async (req, res) => {
   res.json(out);
 }));
 
-module.exports = { router, TASK_SELECT, myProjects, canViewProject };
+module.exports = { router, TASK_SELECT, myProjects, canViewProject, createTask };

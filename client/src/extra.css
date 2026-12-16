@@ -114,3 +114,24 @@ td.num{text-align:right;white-space:nowrap}
 .mini-num{width:100px}
 .roster td{vertical-align:top;min-width:110px}
 .shift-team{margin-bottom:12px}
+/* follow-up sheets + workload */
+.sheet-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sheet-bar input[type=search]{width:220px}
+.sheet-bar select{width:auto}
+.sheet-bar .bulk{display:inline-flex;gap:8px;align-items:center;margin-left:auto;font-weight:600}
+.sheet-wrap{max-height:70vh;overflow:auto}
+table.sheet{font-size:13px}
+table.sheet thead th{position:sticky;top:0;z-index:1;background:var(--surface-2)}
+table.sheet td{padding:4px 6px;vertical-align:top}
+table.sheet td.ct-longtext{min-width:240px}
+table.sheet td.ct-text{min-width:160px}
+table.sheet td.ct-date{min-width:140px}
+table.sheet td.ct-person,table.sheet td.ct-status{min-width:140px}
+table.sheet tr.late td{background:var(--red-soft)}
+.cell{width:100%;border:1px solid transparent;background:transparent;padding:5px 6px;border-radius:6px;font:inherit;color:inherit;resize:vertical}
+.cell:hover{border-color:var(--line)}
+.cell:focus{border-color:var(--orange);background:var(--card);outline:none}
+select.cell.sel{font-weight:600}
+.row-tools{white-space:nowrap}
+.kpi.lv{text-decoration:none;color:inherit}
+.kpi.lv.sel{outline:2px solid var(--orange)}
