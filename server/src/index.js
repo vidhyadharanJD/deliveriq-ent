@@ -32,7 +32,8 @@ function createApp() {
   api.use(require('./routes/checklists').router); // recurring checklists
   api.use(require('./routes/support').router);    // support roster
   api.use(require('./routes/sheets').router);     // follow-up sheets
-  api.use(require('./routes/workload').router);   // workload     // leave & WFH, holidays
+  api.use(require('./routes/workload').router);   // workload
+  api.use(require('./routes/assistant').router);  // AI assistant (local Ollama)     // leave & WFH, holidays
   api.use(require('./routes/work').router);      // divisions, timesheet, reports
   api.use(require('./routes/chat').router);      // chat: DMs, groups, project groups
   api.use(require('./routes/sso'));

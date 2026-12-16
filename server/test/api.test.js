@@ -867,3 +867,39 @@ test('Follow-up sheets: CSV preview + import (types, people, dates), grid edit, 
   assert.equal((await call('pm2', 'GET', `/workload/${dev}`)).status, 403);
   assert.ok((await call('pm1', 'GET', `/workload/${dev}`)).data.tasks.length >= 1);
 });
+
+test('AI assistant: context is scoped to the user, streams from the model, falls back to data when the model is down', async () => {
+  for (const [w, e] of [['md', 'md@x.com'], ['pm1', 'pm1@x.com'], ['dev', 'dev1@x.com']]) await login(w, e);
+  const config = require('../src/config'); const AS = require('../src/routes/assistant');
+  const http = require('node:http');
+  let seen = null;
+  const fake = http.createServer((req, res) => {
+    if (req.url === '/api/tags') { res.end(JSON.stringify({ models: [{ name: 'nomic-embed-text' }, { name: 'qwen2.5:3b' }] })); return; }
+    let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => {
+      seen = JSON.parse(b);
+      res.write(`${JSON.stringify({ message: { content: 'You have ' } })}\n`); res.end(`${JSON.stringify({ message: { content: 'tasks.' }, done: true })}\n`);
+    });
+  }).listen(0);
+  const old = config.llm.url;
+  try {
+    config.llm.url = `http://127.0.0.1:${fake.address().port}`; AS._reset();
+    assert.deepEqual((await call('dev', 'GET', '/assistant/status')).data, { ok: true, model: 'qwen2.5:3b' });
+    const r = await fetch(`${base}/api/assistant`, { method: 'POST', headers: { Cookie: jars.dev, 'X-DIQ': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'What is my leave balance and who is on support?' }) });
+    assert.equal(await r.text(), 'You have tasks.'); assert.equal(r.headers.get('x-model'), 'qwen2.5:3b');
+    const data = seen.messages[seen.messages.length - 1].content;
+    assert.match(data, /USER: Arun \| role EMP/); assert.match(data, /MY LEAVE BALANCES/); assert.match(data, /ON SUPPORT DUTY NOW/);
+    assert.ok(!/TEAM WORKLOAD NOW/.test(data));
+    assert.equal((await call('dev', 'POST', '/assistant', { message: '' })).status, 400);
+    // workload / people only for managers
+    const ctx = await db.read(async (c) => AS.buildContext(c, await c.one("SELECT * FROM users WHERE email = 'pm1@x.com'"), 'who is free? how busy is Arun? Gold Rate project status'));
+    assert.match(ctx.ctx, /TEAM WORKLOAD NOW/); assert.match(ctx.ctx, /PERSON Arun/); assert.match(ctx.ctx, /PROJECT .* Gold Rate App/);
+    const devCtx = await db.read(async (c) => AS.buildContext(c, await c.one("SELECT * FROM users WHERE email = 'dev1@x.com'"), 'how busy is Priya'));
+    assert.ok(!/PERSON Priya/.test(devCtx.ctx));
+    // model down -> data fallback
+    config.llm.url = 'http://127.0.0.1:1'; AS._reset();
+    assert.equal((await call('dev', 'GET', '/assistant/status')).data.ok, false);
+    const fb = await fetch(`${base}/api/assistant`, { method: 'POST', headers: { Cookie: jars.dev, 'X-DIQ': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'my leave balance' }) });
+    const t = await fb.text();
+    assert.match(t, /AI model is offline/); assert.match(t, /\*\*MY LEAVE BALANCES/);
+  } finally { config.llm.url = old; AS._reset(); fake.close(); }
+});

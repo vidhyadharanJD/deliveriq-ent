@@ -124,6 +124,11 @@ OVERDUE/MISSED computed from due time (IST). Removed items are is_active=0 (old 
 Import = preview (nothing stored) then import with ?cfg= JSON, same file re-sent. isDone() decides "done" statuses.
 `routes/workload.js`: loadMap() levels; route param is :person (":uid" is an Oracle reserved bind - the safety test catches it).
 
+## AI assistant
+`routes/assistant.js`: buildContext(c, user, msg) = live data the user may see (always: own tasks, team queue, PM inbox, follow-ups, checklists;
+by keyword: timesheet, leave, away today, support duty, workload/people (PM/HR/exec only), overdue, projects). Streams Ollama /api/chat
+(plain text); no model / error -> fallback() with the data. Model list cached 60 s. Nginx: proxy_buffering off, 300 s read timeout.
+
 ## Chat
 `server/src/routes/chat.js`: chat_rooms (DM with dm_key 'minId-maxId', GROUP, PROJECT), chat_members (last_read_id = unread),
 chat_messages. Group create: MD/AMD/PM. Project rooms synced by syncAll() at most once a minute (on /chat/rooms and /chat/unread).
@@ -131,5 +136,5 @@ Client polls /chat/rooms/:id/messages?after= every 3 s (no websockets - works wi
 
 ## Roadmap (merge of the Python DeliverIQ, one deploy per step)
 Done: 1 modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks · 2 leave & WFH · 3 checklists + support roster ·
-4 follow-up sheets + workload. Next: 5 AI assistant (Ollama) + data migration.
+4 follow-up sheets + workload · 5 AI assistant. Not done: importing data from the Python DeliverIQ (needs the user's OK).
 The Python version (`/u01/python/deliveriq/app/app.py`) is the functional reference for these.

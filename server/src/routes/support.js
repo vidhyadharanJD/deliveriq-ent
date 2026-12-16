@@ -146,4 +146,11 @@ router.post('/support/roster/:id/end', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
-module.exports = { router, shiftActive, rosterFor };
+async function dutyNow(c) {
+  const teams = await c.query('SELECT id, name FROM teams WHERE is_active = 1 ORDER BY name');
+  const shifts = await c.query('SELECT id, team_id, name, start_time, end_time, seq FROM support_shifts ORDER BY team_id, seq, start_time');
+  const entries = await c.query(`${ROSTER_SELECT} WHERE r.date_to IS NULL OR r.date_to >= :d`, { d: W.addDays(W.istToday(), -1) });
+  return onDuty(c, teams, shifts, entries);
+}
+
+module.exports = { router, shiftActive, rosterFor, dutyNow };
