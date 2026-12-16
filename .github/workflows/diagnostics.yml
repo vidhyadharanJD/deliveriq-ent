@@ -51,6 +51,9 @@ jobs:
                 const due = await db.read((c)=>J.due(c, t));
                 const hol = await db.read((c)=>W.holidaySet(c));
                 const ch = require('./src/routes/chat'); await ch.syncAll(true); const rooms = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM chat_rooms'));
+                const T=require('./src/routes/tasks'); const tk = await db.read((c)=>c.query(T.TASK_SELECT+' FETCH FIRST 5 ROWS ONLY'));
+                const mods = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM modules')); const self = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM tasks WHERE self_added = 1'));
+                console.log('TASK CHECK OK: tasks read', tk.length, '| modules', mods.n, '| self-added', self.n);
                 console.log('READ CHECK OK: compliance rows', comp.rows.length, '| people due today', due.length, '| holidays', hol.size, '| chat rooms after project sync', rooms.n);
               } catch(e){ console.log('READ CHECK FAILED:', e.message); process.exitCode=1; }
               await db.close(); })();" 2>&1 | grep -v ExperimentalWarning
