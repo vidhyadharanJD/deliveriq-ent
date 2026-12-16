@@ -84,7 +84,7 @@ export function ProjectModules({ project }) {
 }
 
 /* ------------------------------------------------------------------ project: Tasks tab */
-const NEW_TASK = { title: '', module_id: '', task_type: 'Task', priority: 'Medium', due_date: '', est_hours: '', description: '', acceptance: '', flow: 'simple', single_name: '', assign_type: '', user_id: '', team_id: '' };
+const NEW_TASK = { title: '', module_id: '', task_type: 'Enhancement', priority: 'Medium', due_date: '', est_hours: '', description: '', acceptance: '', flow: 'simple', single_name: '', assign_type: '', user_id: '', team_id: '' };
 export function ProjectTasks({ project }) {
   const toast = useToast();
   const { data, error, reload } = useApi(`/projects/${project.id}/tasks`);
@@ -296,7 +296,7 @@ function EditTask({ t, data, people, onClose, onSaved }) {
   return <Modal wide title={`Edit ${t.code}`} onClose={onClose}><form className="card-b form" onSubmit={save}>
     <Field label="Task" req><input type="text" required maxLength={200} value={f.title} onChange={set('title')} /></Field>
     <div className="row r3"><Field label="Module"><select value={f.module_id} onChange={set('module_id')}><option value="">— No module —</option>{data.modules.map((m) => <option key={m.id} value={m.id}>{m.code} · {m.name}</option>)}</select></Field>
-      <Field label="Type"><select value={f.task_type || 'Task'} onChange={set('task_type')}>{data.task_types.map((x) => <option key={x}>{x}</option>)}</select></Field>
+      <Field label="Type"><select value={f.task_type || 'Enhancement'} onChange={set('task_type')}>{data.task_types.map((x) => <option key={x}>{x}</option>)}</select></Field>
       <Field label="Priority"><select value={f.priority} onChange={set('priority')}>{PRIOS.map((p) => <option key={p}>{p}</option>)}</select></Field></div>
     <div className="row r3"><Field label="Due date"><input type="date" value={f.due_date} onChange={set('due_date')} /></Field>
       <Field label="Estimated hours"><input type="number" min="0" step="0.5" value={f.est_hours} onChange={set('est_hours')} /></Field>

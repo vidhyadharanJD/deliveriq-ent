@@ -77,6 +77,14 @@ module, person, team queue, overdue / next 7 days, self-added, search). **My Wor
 **Own tasks**: from Timesheet or My Work, "Add my own task" puts a self-added task on an active project you work on (you manage it,
 your team delivers it, or you have tasks there), assigned to you; the PM is notified.
 
+**Leave & WFH** (menu Leave & WFH): employees apply for leave or work from home (full or half day; days exclude weekly offs and
+holidays), see balances per type and cancel pending / not-yet-started leave. The reporting manager approves or rejects (HR, MD
+and AMD can decide any request; nobody but MD/AMD approves their own), sees the balance and the person's tasks due during the
+leave, and can revoke approved leave. Team calendar for everyone (other people's reasons hidden), "on leave / WFH today".
+HR / MD / AMD: balances per person with per-person quota overrides, and setup (leave types with yearly quota / paid / half days /
+colour, holidays incl. optional ones, leave-year start month, weekly off). People on approved full-day leave are not sent
+timesheet reminders, not reported as missing, and cannot be given new tasks until they are back; WFH still fills the timesheet.
+
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /
 Fix needed with the reason) and click Create. Reporting managers may be rows of the same file; existing emails are skipped;

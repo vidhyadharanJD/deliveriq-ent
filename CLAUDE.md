@@ -107,12 +107,17 @@ completed_at NULL). route/pickup/release/complete/close/hold endpoints; complete
 Self-added tasks: POST /my/tasks, only projects from myProjects(); tasks.self_added = 1; PM notified.
 Documents: raw body + X-Filename header -> UPLOAD_DIR/tasks/<random>, download /api/documents/:id (permission-checked).
 
+## Leave & WFH
+`server/src/leave.js` (helpers: settings leave_year_start / weekly_off with 0 = Monday, countDays, balances, fullLeaveDays, blockReason)
++ `routes/leave.js`. Approver = reporting manager (stored on the request); HR/MD/AMD decide any. Used by jobs.due (no reminder),
+compliance (leave days not missed), timesheet day list, and tasks assign (blockReason). Holidays table is shared with timesheets.
+
 ## Chat
 `server/src/routes/chat.js`: chat_rooms (DM with dm_key 'minId-maxId', GROUP, PROJECT), chat_members (last_read_id = unread),
 chat_messages. Group create: MD/AMD/PM. Project rooms synced by syncAll() at most once a minute (on /chat/rooms and /chat/unread).
 Client polls /chat/rooms/:id/messages?after= every 3 s (no websockets - works with both pm2 processes).
 
 ## Roadmap (merge of the Python DeliverIQ, one deploy per step)
-Done: modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks. Next: 2 leave & WFH ·
+Done: 1 modules, tasks with stages, team queues, comments, documents, All Tasks, own tasks · 2 leave & WFH. Next:
 3 checklists + support roster · 4 follow-up sheets + workload · 5 AI assistant (Ollama) + data migration.
 The Python version (`/u01/python/deliveriq/app/app.py`) is the functional reference for these.

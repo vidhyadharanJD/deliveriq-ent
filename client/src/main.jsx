@@ -19,6 +19,7 @@ import FaceCallback from './pages/FaceCallback';
 import { MyWork, Timesheet, Reports } from './pages/Work';
 import Chat from './pages/Chat';
 import { TaskView, AllTasks } from './pages/Tasks';
+import Leave from './pages/Leave';
 import { WorkflowList, WorkflowForm } from './pages/Workflows';
 import { Profile, Notifications, NotFound } from './pages/Misc';
 
@@ -69,6 +70,8 @@ function App() {
         <Route path="tasks" element={<AllTasks />} />
         <Route path="tasks/:id" element={<TaskView />} />
         <Route path="timesheet" element={<Timesheet />} />
+        <Route path="leave" element={<Leave />} />
+        <Route path="leave/:view" element={<Leave />} />
         <Route path="reports" element={<Reports />} />
         <Route path="profile" element={<Profile />} />
         <Route path="notifications" element={<Notifications />} />

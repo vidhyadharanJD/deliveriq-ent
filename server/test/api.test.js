@@ -656,3 +656,71 @@ test('Modules, staged tasks (route / team queue / pickup / release / complete / 
   assert.ok((await call('pm2', 'GET', `/tasks?project_id=${pj.id}`)).data.length === 0);            // not their project
   assert.equal((await call('dev', 'POST', `/tasks/${st.id}/status`, { status: 'COMPLETED' })).status, 400);  // staged: no direct status
 });
+
+test('Leave & WFH: types, apply, overlap, approvals, balances, quota, calendar, holidays, leave-aware reminders and assignment', async () => {
+  for (const [w, e] of [['md', 'md@x.com'], ['hr', 'hr@x.com'], ['pm1', 'pm1@x.com'], ['pm2', 'pm2@x.com'], ['dev', 'dev1@x.com']]) await login(w, e);
+  const W = require('../src/workdays'); const J = require('../src/jobs');
+  const dev = (await db.read((c) => c.one("SELECT id FROM users WHERE email = 'dev1@x.com'"))).id;
+  // setup (HR only)
+  assert.equal((await call('dev', 'GET', '/leave/setup')).status, 403);
+  const cl = (await call('hr', 'POST', '/leave/types', { code: 'cl-1', name: 'Casual Leave', kind: 'LEAVE', annual_quota: 2, paid: true, allow_half: true, color: 'blue' })).data.id;
+  const wfh = (await call('hr', 'POST', '/leave/types', { code: 'WFH', name: 'Work From Home', kind: 'WFH', annual_quota: '', allow_half: false })).data.id;
+  assert.equal((await call('hr', 'POST', '/leave/types', { code: 'CL1', name: 'Dup' })).status, 400);
+  assert.equal((await call('hr', 'PUT', '/leave/settings', { leave_year_start: 1, weekly_off: [5, 6] })).status, 200);
+  assert.equal((await call('hr', 'POST', '/holidays', { hdate: '2030-03-06', name: 'Test Holiday' })).status, 200);
+
+  // apply: Mon 4 - Fri 8 Mar 2030 minus the Wednesday holiday = 4 days
+  const r1 = await call('dev', 'POST', '/leave', { leave_type_id: cl, date_from: '2030-03-04', date_to: '2030-03-08', reason: 'Family function' });
+  assert.equal(r1.status, 200); assert.equal(r1.data.days, 4); assert.equal(r1.data.over, true); assert.equal(r1.data.approver, 'Priya');
+  assert.equal((await call('dev', 'POST', '/leave', { leave_type_id: wfh, date_from: '2030-03-08', date_to: '2030-03-08', reason: 'x' })).status, 400);   // overlap
+  assert.match((await call('dev', 'POST', '/leave', { leave_type_id: cl, date_from: '2030-03-09', date_to: '2030-03-10', reason: 'x' })).data.error, /weekly offs/);
+  assert.equal((await call('dev', 'POST', '/leave', { leave_type_id: wfh, date_from: '2030-03-11', date_to: '2030-03-11', half_day: 'FIRST', reason: 'x' })).status, 400);  // WFH: no half
+  assert.equal((await call('dev', 'POST', '/leave', { leave_type_id: cl, date_from: '2030-03-12', date_to: '2030-03-12', half_day: 'FIRST', reason: 'Bank' })).data.days, 0.5);
+  assert.ok((await call('pm1', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('requested Casual Leave')));
+
+  // approvals: only the reporting manager (or HR / MD / AMD); balances shown
+  assert.equal((await call('pm2', 'GET', '/leave/approvals')).status, 403);
+  const ap = (await call('pm1', 'GET', '/leave/approvals')).data;
+  assert.equal(ap.pending.length, 2); assert.equal(ap.pending[0].balance.quota, 2);
+  assert.equal((await call('pm2', 'POST', `/leave/${r1.data.id}/decide`, { action: 'approve' })).status, 403);
+  assert.equal((await call('dev', 'POST', `/leave/${r1.data.id}/decide`, { action: 'approve' })).status, 403);
+  assert.match((await call('pm1', 'POST', `/leave/${r1.data.id}/decide`, { action: 'reject' })).data.error, /reason/);
+  assert.equal((await call('pm1', 'POST', `/leave/${r1.data.id}/decide`, { action: 'approve' })).status, 200);
+  assert.equal((await call('pm1', 'POST', `/leave/${r1.data.id}/decide`, { action: 'approve' })).status, 400);
+  let my = (await call('dev', 'GET', '/leave?year=2030')).data;
+  let b = my.balances.find((x) => x.code === 'CL1');
+  assert.equal(b.taken, 4); assert.equal(b.pending, 0.5); assert.equal(b.balance, -2); assert.equal(b.excess, 2);
+  assert.ok((await call('dev', 'GET', '/notifications?all=1')).data.items.some((n) => n.message.includes('was approved by Priya')));
+  // employee cancels approved leave that has not started; quota override by HR
+  assert.equal((await call('dev', 'POST', `/leave/${r1.data.id}/cancel`)).status, 200);
+  assert.equal((await call('hr', 'PUT', '/leave/quota', { user_id: dev, year: 2030, leave_type_id: cl, quota: 10 })).status, 200);
+  b = (await call('dev', 'GET', '/leave?year=2030')).data.balances.find((x) => x.code === 'CL1');
+  assert.equal(b.quota, 10); assert.equal(b.custom, true); assert.equal(b.taken, 0);
+  const rep = (await call('hr', 'GET', '/leave/report?year=2030')).data;
+  assert.ok(rep.rows.find((r) => r.id === dev).balances.some((x) => x.code === 'CL1' && x.quota === 10));
+  assert.equal((await call('pm1', 'GET', '/leave/report')).status, 403);
+
+  // leave covering today: no timesheet reminder, no new assignments, reason hidden from others in the calendar
+  const today = W.istToday();
+  const now = await call('dev', 'POST', '/leave', { leave_type_id: cl, date_from: W.addDays(today, -6), date_to: today, reason: 'Fever' });
+  assert.equal(now.status, 200);
+  assert.equal((await call('hr', 'POST', `/leave/${now.data.id}/decide`, { action: 'approve' })).status, 200);
+  const due = await db.read((c) => J.due(c, today));
+  assert.ok(!due.some((u) => u.id === dev));
+  const pj = await db.read((c) => c.one("SELECT id FROM projects WHERE name = 'Gold Rate App'"));
+  assert.match((await call('pm1', 'POST', `/projects/${pj.id}/tasks`, { title: 'While away', assign_type: 'user', user_id: dev })).data.error, /is on Casual Leave/);
+  const cal = (await call('pm2', 'GET', `/leave/calendar?m=${today.slice(0, 7)}`)).data;
+  const mine = cal.rows.find((r) => r.id === now.data.id);
+  assert.ok(mine); assert.equal(mine.reason, null);
+  assert.equal((await call('pm1', 'GET', `/leave/calendar?m=${today.slice(0, 7)}`)).data.rows.find((r) => r.id === now.data.id).reason, 'Fever');
+  assert.ok(cal.away_today.some((x) => x.user_name === 'Arun'));
+  const ts = (await call('dev', 'GET', '/timesheet')).data;
+  assert.equal(ts.days[0].leave.code, 'CL1'); assert.equal(ts.days[0].working, false);
+  // HR revokes it -> assignment allowed again
+  assert.equal((await call('hr', 'POST', `/leave/${now.data.id}/decide`, { action: 'revoke', note: 'Came back' })).status, 200);
+  assert.equal((await call('pm1', 'POST', `/projects/${pj.id}/tasks`, { title: 'Back again', assign_type: 'user', user_id: dev })).status, 200);
+  // holidays
+  const hs = (await call('hr', 'GET', '/leave/setup?year=2030')).data.holidays;
+  assert.equal((await call('dev', 'DELETE', `/holidays/${hs[0].id}`)).status, 403);
+  assert.equal((await call('hr', 'DELETE', `/holidays/${hs[0].id}`)).status, 200);
+});

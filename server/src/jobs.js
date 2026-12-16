@@ -12,7 +12,8 @@ async function due(c, date) {
   const users = (await c.query(`SELECT u.id, u.name, u.role_code, u.reporting_manager_id, u.date_of_joining, u.created_at
                                   FROM users u WHERE u.is_active = 1`)).filter((u) => roles.includes(u.role_code));
   const filled = new Set((await c.query('SELECT DISTINCT user_id FROM timesheet_entries WHERE work_date = :d AND hours > 0', { d: date })).map((r) => r.user_id));
-  return users.filter((u) => !filled.has(u.id)
+  const away = await require('./leave').fullLeaveDays(c, date, date);          // full-day approved leave: not chased
+  return users.filter((u) => !filled.has(u.id) && !away.has(u.id)
     && !(u.date_of_joining && u.date_of_joining > date)
     && !(u.created_at && new Date(u.created_at).toISOString().slice(0, 10) > date));
 }

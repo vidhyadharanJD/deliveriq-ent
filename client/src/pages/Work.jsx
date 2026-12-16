@@ -99,7 +99,7 @@ export function Timesheet() {
       <div className="card"><div className="card-h"><h3>Last 14 days</h3></div>
         <table className="t"><tbody>{data.days.map((d) => <tr key={d.date} className={d.date === data.date ? 'sel' : ''}>
           <td>{d.editable ? <a href="#d" onClick={(e) => { e.preventDefault(); setSp(d.date === data.editable_dates[0] ? {} : { date: d.date }); }}>{d.label}</a> : d.label}</td>
-          <td className="num">{d.hours ? `${h2(d.hours)} h` : d.working ? <span className="badge b-red nodot">Missing</span> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
+          <td className="num">{d.leave && <span className="badge b-purple nodot" title={d.leave.name} style={{ marginRight: 6 }}>{d.leave.code}{d.leave.half ? ' ½' : ''}</span>}{d.hours ? `${h2(d.hours)} h` : d.working ? <span className="badge b-red nodot">Missing</span> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       </div>
     </div>
   </>;
@@ -152,7 +152,7 @@ export function Reports() {
       {tab === 'task' && <T rows={data.by_task} cols={[['Task', 'task_code'], ['Title', 'task_title'], ['Status', 'task_status', (r) => <Badge map={WSTATUS} v={r.task_status} />], ['Person', 'person'], ['Hours', 'hours'], ['Days', 'days']]} />}
       {tab === 'detail' && <><T rows={data.detail} cols={[['Date', 'work_date', (r) => fmtDate(r.work_date)], ['Person', 'person'], ['Project', 'project_code'], ['Task', 'task_title'], ['Hours', 'hours'], ['Note', 'note']]} />
         {data.detail_total > data.detail.length && <div className="card-b muted small">Showing the latest {data.detail.length} of {data.detail_total} entries - download Excel for all.</div>}</>}
-      {tab === 'compliance' && (!comp ? <Loading /> : <T rows={comp.rows} cols={[['Person', 'person'], ['Manager', 'manager'], ['Working days', 'working_days'], ['Filled', 'filled_days'],
+      {tab === 'compliance' && (!comp ? <Loading /> : <T rows={comp.rows} cols={[['Person', 'person'], ['Manager', 'manager'], ['Working days', 'working_days'], ['On leave', 'leave_days', (r) => r.leave_days || ''], ['Filled', 'filled_days'],
         ['Missed', 'missed_days', (r) => (r.missed_days ? <span className="badge b-red nodot">{r.missed_days}</span> : <span className="badge b-green nodot">0</span>)],
         ['Missed dates', 'missed', (r) => <span className="small">{r.missed.slice(0, 6).map((d) => fmtDate(d)).join(', ')}{r.missed.length > 6 ? ` +${r.missed.length - 6} more` : ''}</span>], ['Hours', 'hours']]} />)}
     </>}</div>

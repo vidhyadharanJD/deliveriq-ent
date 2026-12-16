@@ -53,6 +53,10 @@ jobs:
                 const ch = require('./src/routes/chat'); await ch.syncAll(true); const rooms = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM chat_rooms'));
                 const T=require('./src/routes/tasks'); const tk = await db.read((c)=>c.query(T.TASK_SELECT+' FETCH FIRST 5 ROWS ONLY'));
                 const mods = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM modules')); const self = await db.read((c)=>c.one('SELECT COUNT(*) AS n FROM tasks WHERE self_added = 1'));
+                const L=require('./src/leave'); const u1 = await db.read((c)=>c.one('SELECT id FROM users FETCH FIRST 1 ROWS ONLY'));
+                const bal = await db.read((c)=>L.balances(c, u1.id, L.yearOf(t, 1))); const away = await db.read((c)=>L.fullLeaveDays(c, W.addDays(t,-30), t));
+                const lr = await db.read((c)=>c.query(L.LEAVE_SELECT+' FETCH FIRST 5 ROWS ONLY'));
+                console.log('LEAVE CHECK OK: leave types', bal.length, '| requests read', lr.length, '| people with leave in last 30 days', away.size);
                 console.log('TASK CHECK OK: tasks read', tk.length, '| modules', mods.n, '| self-added', self.n);
                 console.log('READ CHECK OK: compliance rows', comp.rows.length, '| people due today', due.length, '| holidays', hol.size, '| chat rooms after project sync', rooms.n);
               } catch(e){ console.log('READ CHECK FAILED:', e.message); process.exitCode=1; }

@@ -28,6 +28,7 @@ function createApp() {
   api.use(require('./routes/people'));
   api.use(require('./routes/projects'));
   api.use(require('./routes/tasks').router);     // modules, tasks (simple + staged), comments, documents
+  api.use(require('./routes/leave').router);     // leave & WFH, holidays
   api.use(require('./routes/work').router);      // divisions, timesheet, reports
   api.use(require('./routes/chat').router);      // chat: DMs, groups, project groups
   api.use(require('./routes/sso'));

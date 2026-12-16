@@ -57,6 +57,7 @@ router.put('/divisions/:id', A.roles('MD', 'AMD'), h(async (req, res) => {
 }));
 
 const { TASK_SELECT } = require('./tasks');
+const L = require('../leave');
 
 /* ============================================================ timesheet */
 async function tsRoles(c) {
@@ -83,7 +84,15 @@ router.get('/timesheet', h(async (req, res) => {
     const byDay = Object.fromEntries(sums.map((s) => [s.work_date, Number(s.hours)]));
     const days = [];
     const joined = [me.date_of_joining, me.created_at ? new Date(me.created_at).toISOString().slice(0, 10) : null].filter(Boolean).sort().pop() || from;
-    for (let d = today; d >= from; d = W.addDays(d, -1)) days.push({ date: d, label: W.label(d), hours: byDay[d] || 0, working: W.isWorkingDay(d, hol) && d >= joined, editable: editable.includes(d) });
+    const lv = {};
+    for (const r of await L.approvedBetween(c, from, today, 'ALL')) {
+      if (r.user_id !== me.id) continue;
+      for (let d = [r.date_from, from].sort()[1]; d <= r.date_to && d <= today; d = W.addDays(d, 1)) lv[d] = { code: r.code, name: r.type_name, kind: r.kind, half: !!r.half_day };
+    }
+    for (let d = today; d >= from; d = W.addDays(d, -1)) {
+      const away = lv[d] && lv[d].kind === 'LEAVE' && !lv[d].half;
+      days.push({ date: d, label: W.label(d), hours: byDay[d] || 0, working: W.isWorkingDay(d, hol) && d >= joined && !away, editable: editable.includes(d), leave: lv[d] || null });
+    }
     const required = (await tsRoles(c)).includes(me.role_code);
     return { date, label: W.label(date), editable: editable.includes(date), editable_dates: editable, working: W.isWorkingDay(date, hol), required,
       tasks, entries, total: entries.reduce((a, e) => a + Number(e.hours), 0), days };
@@ -191,15 +200,18 @@ async function compliance(c, me, q) {
   const filled = await c.query('SELECT user_id, work_date, SUM(hours) AS hours FROM timesheet_entries WHERE work_date >= :f AND work_date <= :t GROUP BY user_id, work_date', { f: from, t: to });
   const map = new Map();
   for (const r of filled) { if (!map.has(r.user_id)) map.set(r.user_id, new Map()); map.get(r.user_id).set(r.work_date, Number(r.hours)); }
+  const away = await L.fullLeaveDays(c, from, to);
   return { from, to, rows: users.map((u) => {
     const joined = [u.date_of_joining, u.created_at ? new Date(u.created_at).toISOString().slice(0, 10) : null].filter(Boolean).sort().pop() || from;   // not before they joined / were added
     const start = [from, joined].sort().pop();
     const need = start <= lastDay ? W.workingDaysBetween(start, lastDay, hol) : [];
     const mine = map.get(u.id) || new Map();
-    const missed = need.filter((d) => !(mine.get(d) > 0));
+    const off = away.get(u.id) || new Set();
+    const leaveDays = need.filter((d) => off.has(d)).length;
+    const missed = need.filter((d) => !(mine.get(d) > 0) && !off.has(d));
     const hours = [...mine.values()].reduce((a, b) => a + b, 0);
-    return { user_id: u.id, person: u.name, employee_code: u.employee_code, role_code: u.role_code, manager: u.manager, working_days: need.length,
-      filled_days: need.length - missed.length, missed_days: missed.length, missed, hours: Math.round(hours * 100) / 100 };
+    return { user_id: u.id, person: u.name, employee_code: u.employee_code, role_code: u.role_code, manager: u.manager, working_days: need.length - leaveDays, leave_days: leaveDays,
+      filled_days: need.length - leaveDays - missed.length, missed_days: missed.length, missed, hours: Math.round(hours * 100) / 100 };
   }).sort((a, b) => b.missed_days - a.missed_days || a.person.localeCompare(b.person)) };
 }
 router.get('/reports/compliance', A.roles('MD', 'AMD', 'HR', 'PM'), h(async (req, res) => res.json(await db.read((c) => compliance(c, req.user, req.query)))));

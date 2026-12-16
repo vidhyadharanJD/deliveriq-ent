@@ -12,6 +12,7 @@ const db = require('../db');
 const config = require('../config');
 const U = require('../util');
 const W = require('../workdays');
+const L = require('../leave');
 
 const router = express.Router();
 const { h, bad, forbidden, notFound, str, int, day, now, EXEC, PRIORITIES } = U;
@@ -20,8 +21,7 @@ const seesAll = (u) => isExec(u) || u.role_code === 'HR';
 const SIMPLE_STATUSES = ['NEW', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
 const ASSIGNEE_STATUSES = ['NEW', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'];
 const OPEN = ['NEW', 'AWAITING_PICKUP', 'IN_PROGRESS', 'PENDING_PM', 'ON_HOLD'];
-const TASK_TYPES = ['Enhancement', 'New Feature', 'Bug', 'Change Request', 'Support', 'Testing', 'Documentation', 'Task'];
-const MODULE_KINDS = ['Implementation', 'Enhancement', 'Support', 'Testing', 'Migration', 'Other'];
+const { TASK_TYPES, MODULE_KINDS } = U;
 
 const TASK_SELECT = `SELECT t.id, t.code, t.title, t.description, t.acceptance, t.priority, t.due_date, t.est_hours, t.status, t.assignee_id, t.project_id,
        t.module_id, t.team_id, t.flow, t.current_seq, t.task_type, t.self_added, t.created_at, t.completed_at,
@@ -103,7 +103,7 @@ function fields(b) {
   const est = b.est_hours === '' || b.est_hours === null || b.est_hours === undefined ? null : Number(b.est_hours);
   if (est !== null && !(est >= 0 && est <= 10000)) throw bad('Estimated hours must be a number.');
   return { title, description: str(b.description, 20000), acceptance: str(b.acceptance, 20000), priority: PRIORITIES.includes(b.priority) ? b.priority : 'Medium',
-    task_type: TASK_TYPES.includes(b.task_type) ? b.task_type : 'Task', due_date: day(b.due_date), est_hours: est };
+    task_type: TASK_TYPES.includes(b.task_type) ? b.task_type : 'Enhancement', due_date: day(b.due_date), est_hours: est };
 }
 /* Stages for a new task: simple (none) | project (project's delivery stages) | wf:<id> | single (one step). */
 async function stagesFor(c, p, flow, b) {
@@ -156,6 +156,7 @@ async function assign(c, me, t, b, fromCreate) {
   if (['COMPLETED', 'CANCELLED'].includes(t.status)) throw bad('This task is closed.');
   const kind = b.assign_type;
   const user = kind === 'user' ? await activeUser(c, int(b.user_id)) : null;
+  if (user) { const why = await L.blockReason(c, user.id); if (why) throw bad(why); }
   const team = kind === 'team' ? await activeTeam(c, int(b.team_id)) : null;
   if (!user && !team) throw bad('Choose a person or a team.');
   const note = str(b.note, 4000);
@@ -294,6 +295,7 @@ router.put('/tasks/:id', h(async (req, res) => {
     // simple tasks: assignee / status can be changed from the same form
     if (!t.stage_count && req.body.assignee_id !== undefined) {
       const who = await activeUser(c, int(req.body.assignee_id));
+      if (who && who.id !== t.assignee_id) { const why = await L.blockReason(c, who.id); if (why) throw bad(why); }
       const st = SIMPLE_STATUSES.includes(req.body.status) ? req.body.status : t.status === 'AWAITING_PICKUP' && who ? 'NEW' : t.status;
       await c.exec('UPDATE tasks SET assignee_id = :a, team_id = :tm, status = :st, completed_at = :done WHERE id = :id',
         { a: who ? who.id : null, tm: who ? null : t.team_id, st, done: st === 'COMPLETED' ? (t.completed_at || now()) : null, id: t.id });

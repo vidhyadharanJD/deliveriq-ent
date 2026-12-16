@@ -89,3 +89,20 @@ td.num{text-align:right;white-space:nowrap}
 .step.current .dot{border-color:var(--orange);color:var(--orange)}
 .form .row.r4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.form .row.r4{grid-template-columns:1fr 1fr}}
+/* leave */
+.chk-row{display:flex;flex-wrap:wrap;gap:14px;margin:4px 0 10px}
+.chk{display:inline-flex;align-items:center;gap:6px;font-weight:500;cursor:pointer}
+.chk input{width:auto}
+.lcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line)}
+.lcal-h{padding:8px;font-size:12px;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);text-align:center}
+.lcal-c{min-height:92px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px;min-width:0}
+.lcal-c:nth-child(7n){border-right:0}
+.lcal-c.out{background:var(--surface-2)}
+.lcal-c.off{background:var(--line-2)}
+.lcal-c.hol{background:var(--orange-soft)}
+.lcal-c.today .lcal-d{background:var(--navy);color:#fff;border-radius:10px;padding:0 7px}
+.lcal-d{font-size:12px;font-weight:700;color:var(--ink-2);align-self:flex-start}
+.lcal-hol{font-size:11px;color:var(--orange-2);font-weight:600}
+.lcal-e{font-size:11px;padding:2px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcal-e.pend{background:transparent;border:1px dashed currentColor}
+.ellip{max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
