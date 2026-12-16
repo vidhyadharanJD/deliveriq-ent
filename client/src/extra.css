@@ -148,3 +148,23 @@ select.cell.sel{font-weight:600}
 .ai-sugg .chip{cursor:pointer;border:0;font:inherit;font-size:13px}
 .ai-input{display:flex;gap:10px;padding:12px;border-top:1px solid var(--line);align-items:flex-end}
 .ai-input textarea{flex:1;resize:none}
+/* floating chatbot */
+.ai-fab{position:fixed;right:22px;bottom:22px;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;z-index:90;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--orange),var(--orange-2));color:var(--card);box-shadow:var(--shadow-lg)}
+.ai-fab .icon{width:26px;height:26px;stroke:currentColor}
+.ai-fab.busy{animation:aipulse 1.2s ease-in-out infinite}
+@keyframes aipulse{50%{transform:scale(1.08)}}
+.ai-panel{position:fixed;right:22px;bottom:90px;width:min(400px,calc(100vw - 32px));height:min(560px,calc(100vh - 130px));z-index:91;display:flex;flex-direction:column;
+  background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);overflow:hidden}
+.ai-panel-h{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--navy);color:var(--card)}
+.ai-panel-h b{display:inline-flex;gap:6px;align-items:center}
+.ai-panel-h .icon{stroke:currentColor}
+.ai-panel-tools{display:inline-flex;gap:6px;align-items:center}
+.ai-panel-tools .iconbtn,.ai-panel-tools .btn{color:var(--card);border-color:transparent;background:transparent}
+.ai-panel-model{padding:6px 12px;border-bottom:1px solid var(--line)}
+.ai-panel .ai-log{padding:12px}
+.ai-panel .ai-msg{max-width:90%;font-size:13.5px}
+.ai-panel .ai-sugg .chip{font-size:12px}
+.ai-panel .ai-input{padding:8px}
+@media (max-width:600px){.ai-panel{right:8px;bottom:84px}.ai-fab{right:14px;bottom:14px}}
+.ai-panel .ai-input textarea{min-height:42px;height:42px}

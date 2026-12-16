@@ -128,6 +128,7 @@ Import = preview (nothing stored) then import with ?cfg= JSON, same file re-sent
 `routes/assistant.js`: buildContext(c, user, msg) = live data the user may see (always: own tasks, team queue, PM inbox, follow-ups, checklists;
 by keyword: timesheet, leave, away today, support duty, workload/people (PM/HR/exec only), overdue, projects). Streams Ollama /api/chat
 (plain text); no model / error -> fallback() with the data. Model list cached 60 s. Nginx: proxy_buffering off, 300 s read timeout.
+Client: pages/Assistant.jsx has one shared chat store (sessionStorage 'diq_ai') used by the page and AssistantWidget (floating button in Layout).
 
 ## Chat
 `server/src/routes/chat.js`: chat_rooms (DM with dm_key 'minId-maxId', GROUP, PROJECT), chat_members (last_read_id = unread),

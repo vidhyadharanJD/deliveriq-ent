@@ -108,7 +108,8 @@ counts and what each person delivered in the last 7/30/90 days (stages, tasks, h
 **AI Assistant** (menu): ask in plain English (or Tamil) about your tasks, team queue, timesheet, leave balance, who is away, who is on
 support, checklists, overdue work, a project's status, or (managers) who is free and how busy a person is. The server builds a data
 block from what *you* may see and sends it to the local Ollama model (LLM_URL / LLM_MODEL in deliveriq.env, default qwen2.5:3b on
-127.0.0.1:11434 - nothing leaves the server). The answer streams in; if the model is down or slow, the matching data is shown instead.
+127.0.0.1:11434 - nothing leaves the server). The answer streams in; if the model is down or slow, the matching data is shown instead. A floating chat button (bottom right,
+every page) opens the same conversation in a small panel; it is kept for the browser session and cleared at sign-out.
 
 **Bulk upload people** (People > Bulk upload, MD/AMD/HR): download the sample Excel (Role dropdown, Example and Instructions
 sheets, existing people and team codes), fill one row per person, drag & drop it, check the preview (every row Ready / Skipped /

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { api } from '../api';
 import { Icon, Avatar, ago, useToast } from './ui';
 import { THEMES, applyTheme, effectiveTheme } from '../themes';
+import { AssistantWidget } from '../pages/Assistant';
 
 export const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -159,6 +160,7 @@ export default function Layout({ user, onLogout, onUserChanged }) {
         <UserMenu user={user} onLogout={onLogout} />
       </header>
       <main className="content"><Outlet /></main>
+      <AssistantWidget />
     </div>
   </div>;
 }
